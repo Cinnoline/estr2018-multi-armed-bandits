@@ -1,0 +1,65 @@
+\documentclass[11pt,a4paper]{article}
+
+% --- Packages ---
+\usepackage[margin=1in]{geometry}
+\usepackage{titlesec}
+\usepackage{parskip}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{tcolorbox}
+\usepackage{hyperref}
+\usepackage{lmodern}
+
+% --- Colors and styles ---
+\definecolor{cuBlue}{HTML}{0055A4}
+\definecolor{lightgray}{gray}{0.95}
+\setlength{\parskip}{6pt}
+\setlength{\parindent}{0pt}
+\titleformat{\section}{\bfseries\large\color{cuBlue}}{}{0em}{}
+
+% --- Header box ---
+\newtcolorbox{titlebox}{
+  colback=cuBlue!8!white,
+  colframe=cuBlue!60!black,
+  boxrule=0.8pt,
+  arc=4pt,
+  left=6pt, right=6pt, top=4pt, bottom=4pt
+}
+
+% --- Document begins ---
+\begin{document}
+
+\begin{titlebox}
+  \begin{center}
+    {\Large \bfseries ESTR2018: Probability for Engineers}\\[2pt]
+    {\large \textbf{Course Project Proposal}}\\[4pt]
+  \end{center}
+
+  \vspace{0.5em}
+  \textbf{Project Title:} Multi-Armed Bandits: Exploration, Exploitation, and Regret\\[0.3em]
+  \textbf{Team Members:}
+\end{titlebox}
+
+\vspace{1em}
+
+% --- Abstract ---
+\section*{Abstract}
+Many engineering systems must repeatedly choose among uncertain alternatives while learning from limited feedback. Examples include selecting online advertisements, allocating computing resources, and testing alternative website designs. This project studies the stochastic multi-armed bandit problem, a simple model of this decision process. At each time step, an algorithm selects one of several arms and observes only the selected arm's random reward. The central challenge is the exploration--exploitation trade-off: exploring collects information about uncertain arms, whereas exploiting selects the arm that currently appears best. We will compare the \(\epsilon\)-greedy algorithm with UCB1 on finite Bernoulli bandits. Our probabilistic focus will be empirical means, concentration of sample averages, Hoeffding's inequality, and regret. In particular, Hoeffding bounds explain the confidence bonus used by UCB1 and provide a connection between probability theory and sequential decision-making. Through repeated simulations, we will examine how algorithm performance depends on the time horizon, exploration parameter, and separation between the best and second-best mean rewards.
+
+% --- Planned Activities ---
+\section*{Planned Activities}
+\begin{itemize}[leftmargin=1.2em]
+  \item \textbf{Readings:} We will consult the following sources:
+        \begin{itemize}
+          \item[] 1. R. S. Sutton and A. G. Barto, \textit{Reinforcement Learning: An Introduction}, 2nd ed., MIT Press, 2018, Chapter 2.
+          \item[] 2. T. Lattimore and C. Szepesv\'ari, \textit{Bandit Algorithms}, Cambridge Univerisity Press, 2020, Chapters 1 and 4.
+          \item[] 3. P. Auer, N. Cesa-Bianchi, and P. Fischer,
+                ``Finite-time Analysis of the Multiarmed Bandit Problem,''
+                \textit{Machine Learning}, vol. 47, pp. 235--256, 2002.
+          \item[] 4. S. Bubeck and N. Cesa-Bianchi, ``Regret Analysis of Stochastic and Nonstochastic Multi-armed Bandit Problems'', 2012.
+        \end{itemize}
+  \item \textbf{Simulations and implementation:} In Python, we will implement \(\epsilon\)-greedy and UCB1 for stationary Bernoulli bandits. We will run repeated trials with different horizons, \(\epsilon\) values, and reward-probability gaps.
+  \item \textbf{Analysis:} We will estimate mean rewards from samples, use Hoeffding's inequality to motivate UCB1's confidence bonus, and compare cumulative pseudo-regret, average reward, and the probability of selecting an optimal arm.
+  \item \textbf{Deliverables:} We will submit a reproducible Jupyter notebook, figures comparing the algorithms, and a final report explaining the probabilistic model, methods, results, and conclusions.
+\end{itemize}
+\end{document}

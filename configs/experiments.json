@@ -1,0 +1,13 @@
+{
+  "seed": 20182760,
+  "profiles": {
+    "quick": {"replications": 48, "main_horizon": 2000, "study_horizon": 1500, "concentration_replications": 10000},
+    "final": {"replications": 512, "main_horizon": 30000, "study_horizon": 15000, "concentration_replications": 100000}
+  },
+  "main_means": [0.6, 0.5, 0.4, 0.3],
+  "gaps": [0.02, 0.05, 0.1, 0.2],
+  "arm_counts": [2, 4, 8, 16],
+  "epsilons": [0.01, 0.03, 0.1, 0.3],
+  "decay_coefficients": [1.0, 10.0, 50.0],
+  "concentration": {"mean": 0.5, "threshold": 0.1, "sample_sizes": [10, 20, 50, 100, 200, 500]}
+}
