@@ -1,30 +1,18 @@
-# Research design and changes from the proposal
+# Revised investigation: RQ1-RQ3
 
-The original proposal and original `bandit_experiments.ipynb` remain at the repository root. They motivate the project; the final implementation lives in `src/` and `notebooks/experiments.ipynb`.
+Supporting design notes for the implementation and preliminary talk; final reports are deferred.
 
-## Initial audit
+- **RQ1 / E1:** Fix the eight OBD-calibrated items. Compare Random, fixed epsilon 0.10, canonical UCB1, and Beta(1,1) Thompson Sampling. Decreasing epsilon c=100 is secondary. Full budget: 500 independent runs and 100,000 decisions. Checkpoints permit horizon comparisons. Outputs: `results/data/full/E1.json`, `E1_summary.csv`; shared figures `main_regret`, `main_learning`, `arm_allocation`. Final empirical means, allocations, exploration-attributed loss, and exploitation errors explain differences.
+- **RQ2 / E2:** Same vector and budget, epsilon {0,0.01,0.03,0.10,0.20}, plus min(1,cK/t) for c={10,100,1000}. Outputs: `E2.json`, `E2_summary.csv`, `epsilon_sensitivity`, `decreasing_sensitivity`. Constants illustrate distinct exploration budgets at this sparse reward scale; no general optimization or arbitrary decreasing-schedule guarantee is claimed. The primary fixed epsilon 0.10 follows the original baseline. E2 uses independent seeds, so its repeated setting differs slightly from E1's Monte Carlo mean.
+- **RQ3 / E3:** Actual pairs [60,47], [60,37], [60,71]; look up exact probabilities from the processed environment. Outputs: `E3.json`, `E3_summary.csv`, `gap_sensitivity`. Compare late optimal selection, inferior pulls, and regret. Smaller gaps mean harder identification and cheaper errors. Changing competitors also changes variance. The actual gap range is informative; no complementary synthetic instance is added.
+- **RQ3 / E4:** Historical counts, Wilson intervals, gaps/ranks, plug-in SE, relative SE, and within-arm bootstrap. A 20,000-draw bootstrap describes CTR/best-item variability conditional on the chosen arms. Nested policy comparisons use 20 outer resampled CTR vectors, 50 inner runs/vector/policy, and 50,000 decisions. Policies: fixed epsilon, UCB1, Thompson. Save conditional inner mean/SE separately from the distribution of outer means. Outer uncertainty uses 20 units, not 1,000 independent historical worlds. It still includes finite inner Monte Carlo error. Outputs: `selected_arms.csv`, `E4.json`, `E4_ctr_bootstrap.csv`, dataset `ctr_wilson`, `historical_counts`, `ctr_precision`, and experiment `ctr_bootstrap_sensitivity`.
 
-The demonstration correctly implements empirical averages and the canonical UCB1 bonus. However, it labels a cumulative optimal-action fraction as a per-round optimal-action probability, reports only means, mixes policy and reward randomness in one stream, and provides no correctness tests. It studies one instance and two algorithms. These are limitations of a preliminary demonstration, rather than evidence about relative algorithm performance. The new code separates reward and policy generators, labels both optimal-action metrics precisely, reports across-run uncertainty, and tests tractable cases.
+## Pilot and horizon decision
 
-## Questions
+E1 was also run with 64 replications through 300,000 decisions. UCB1's final-window optimal fraction remains about 0.249, and regret is 1683.00; at 100,000 decisions its pilot regret is 593.10. Conservative distribution-free bonuses remain large relative to the CTR gaps. The requested common full budget of 100,000 decisions gives informative finite-horizon differences. We keep the longer pilot separately labeled and do not claim UCB1 has reached its asymptotic regime or extend computation merely to force a ranking reversal.
 
-1. **Exploration and horizon:** How do uniform exploration, confidence optimism, and posterior sampling trade early reward against later regret? Fixed and decreasing epsilon distinguish continuing exploration costs from premature exploitation.
-2. **Difficulty:** What changes when the top gap shrinks or more inferior alternatives are added? Report both regret and optimal-arm selection because a smaller loss per error can conceal harder identification.
-3. **Uncertainty:** How does fixed-sample concentration support confidence exploration, and how does it differ from posterior uncertainty? A direct concentration experiment ties the policy comparison to probability.
+## Scope and interpretation
 
-## Six controlled experiments
+Every policy initially samples each arm once in randomized order. This is an explicit experimental convention, not a prerequisite for Thompson Sampling or epsilon-greedy. Independent generators separate policy decisions from reward generation, and different policies have independent streams. Pointwise approximate Monte Carlo intervals do not include historical CTR uncertainty and are not simultaneous bands.
 
-- Main: means (0.6, 0.5, 0.4, 0.3), five policies, 512 replications, 30,000 rounds.
-- Gap: two arms with means (0.5 + gap/2, 0.5 - gap/2), gaps 0.02, 0.05, 0.10, 0.20. The center remains 0.5 and the two variances match within each instance; their common variance changes slightly with the gap.
-- Parameters: fixed epsilon 0.01, 0.03, 0.10, 0.30 and decreasing epsilon min(1,cK/t), c=1,10,50. This is a sensitivity study, not independent tuning and validation.
-- Horizon: use checkpoints of the same main trajectories. Decisions do not depend on a known horizon. Comparisons across horizons are correlated descriptions of learning, not independent hypothesis tests.
-- Concentration: 100,000 independently generated binomial counts at each fixed sample size, mean 0.5, deviation threshold 0.1. Compare empirical tails, exact binomial probabilities, and Hoeffding. A binomial count is exactly the sum of n i.i.d. Bernoulli draws.
-- Arms: K=2,4,8,16, means (0.6,0.5,...,0.5). Every inferior arm has gap 0.1 regardless of K. Adding arms increases the number of uncertain alternatives without changing any individual inferior arm's difficulty.
-
-All supplementary bandit studies use 15,000 rounds and 512 replications. Quick mode reduces computation and writes separate output, never overwriting final results. Seeds derive from a master seed and a stable experiment/policy identifier. Different algorithms use independent streams. This intentionally avoids an undocumented common-random-number coupling or paired statistical test.
-
-Every policy samples each arm once in a randomized initial order. This standardizes initial information, matches UCB1's initialization, and changes the other policies only by a bounded initial cost. The simulator vectorizes independent replications, preserving sequential time dependence. The environment never exposes the true means to a policy.
-
-## Scope and reporting
-
-The four-page report and six-slide talk emphasize strategy/horizon, gap versus identification, and concentration. Parameter and K studies appear fully in the notebook and Markdown report. We do not add nonstationarity because it changes the assumptions supporting the guarantees. We do not add a UCB coefficient sweep because it would dilute the canonical Hoeffding comparison. We make no claim of general Thompson Sampling dominance or asymptotic proof from finite curves.
+No replay, contextual/nonstationary model, transformed probabilities, or arm-count experiment is included. Filtering random logs to eight items does not independently establish an unbiased eight-arm replay method. Ordinary Wilson intervals and a bootstrap conditional on selected items do not correct selection using the same observations. The supplied five-frame LaTeX template communicates E1/E2. Final reports and report-specific figures/layouts remain deferred.

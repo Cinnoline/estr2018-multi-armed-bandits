@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mab-project"
-version = "1.0.0"
-description = "Reproducible Bernoulli bandit experiments for ESTR2018"
+version = "2.0.0"
+description = "OBD-calibrated Bernoulli bandit experiments for ESTR2018"
 requires-python = ">=3.10"
-dependencies = ["numpy>=1.24", "matplotlib>=3.6", "scipy>=1.10"]
+dependencies = ["numpy>=1.24", "matplotlib>=3.6", "scipy>=1.10", "pandas>=2.0"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

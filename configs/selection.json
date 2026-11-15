@@ -1,0 +1,14 @@
+{
+  "dataset": "Open Bandit Dataset",
+  "campaign": "all",
+  "logging_policy": "random",
+  "position": 2,
+  "selected_arms": [71, 74, 16, 76, 53, 37, 47, 60],
+  "selection_notebook": "data/scripts.ipynb",
+  "minimum_impressions": 1000,
+  "minimum_clicks": 5,
+  "quantiles": [0.0, 0.142857, 0.285714, 0.428571, 0.571429, 0.714286, 0.857143, 1.0],
+  "reference_counts": [[71, 6145, 5], [74, 5509, 7], [16, 5886, 13], [76, 5308, 15], [53, 5660, 21], [37, 5506, 25], [47, 5825, 32], [60, 5666, 58]],
+  "reference_ctrs": [0.00081367, 0.00127065, 0.00220863, 0.00282592, 0.00371025, 0.00454050, 0.00549356, 0.01023650],
+  "ctr_rounding_tolerance": 5e-9
+}

@@ -1,234 +1,220 @@
-"""Create the guided submission notebook; result files are produced separately."""
+"""Author the guided OBD notebook. No final report generation."""
 from pathlib import Path
 import platform
 import nbformat as nbf
-
-ROOT = Path(__file__).resolve().parents[1]
-n = nbf.v4.new_notebook()
-cells = []
-
-
-def md(text):
-    cells.append(nbf.v4.new_markdown_cell(text.strip()))
-
-
-def code(text):
-    cells.append(nbf.v4.new_code_cell(text.strip()))
-
+ROOT=Path(__file__).resolve().parents[1]
+cells=[]
+def md(s):cells.append(nbf.v4.new_markdown_cell(s.strip()))
+def code(s):cells.append(nbf.v4.new_code_cell(s.strip()))
 
 md(r"""
 # Multi-Armed Bandits: Exploration, Exploitation, and Regret
-**ESTR2018: Probability for Engineers**
+ESTR2018: Probability for Engineers. **Team members: [Student 1], [Student 2].**
 
-This guided investigation combines reusable modules with executed Monte Carlo results. Fill in your team names and SIDs before submission.
+This notebook guides a real-data-calibrated stationary Bernoulli investigation. It uses the Open Bandit Dataset (OBD), campaign `all`, declared logging policy `random`, raw position **2**, and the eight items fixed in `data/scripts.ipynb`.
 
-**Research questions.** How does uncertainty guide exploration over different horizons? How do reward gaps and extra arms change difficulty? How do Hoeffding concentration and Beta posterior inference explain the results?
+**RQ1:** How do exploration strategies differ? **RQ2:** How much exploration is useful? **RQ3:** How do reward gaps and uncertainty affect identification and regret?
 
-The original proposal-stage notebook remains at the repository root. This notebook corrects its optimal-action metric labeling and adds independent random streams, uncertainty intervals, tests, five policies, and controlled experiments.
-
-**Run all cells from a fresh Python kernel.** The default reads the included final results (512 replications per bandit configuration) and runs a small reproducibility check. Set `RECOMPUTE=True` to rerun the selected profile and regenerate figures. `PROFILE='quick'` is for development; use `'final'` to reproduce the report. The full main experiment uses 30,000 rounds and the supplementary studies use 15,000. Timing depends on hardware.
+Run cells in order from a fresh kernel. By default we load executed full results, reproduce small correctness examples, and display all shared figures. Set `RECOMPUTE=True` to rerun E1-E4; `PROFILE='quick'` gives a short development run, while `'full'` reproduces the primary experiment budgets. Historical CTRs are estimates. The simulated reward process treats the fitted probabilities as fixed. This is not offline replay or deployment. Final reports are outside this task's scope.
 """)
 code("""
 import json
 import sys
 from pathlib import Path
 import numpy as np
-from IPython.display import display, Image, HTML, Markdown
+import pandas as pd
+from IPython.display import display, Image, Markdown
 
-ROOT = Path.cwd()
-if not (ROOT / 'src' / 'mab_project').is_dir():
-    ROOT = ROOT.parent
-assert (ROOT / 'src' / 'mab_project').is_dir(), 'Start Jupyter from this repository or its notebooks folder.'
-sys.path.insert(0, str(ROOT / 'src'))
-sys.path.insert(0, str(ROOT / 'experiments'))
-from mab_project.algorithms import PolicySpec, MAIN_POLICIES
+ROOT=Path.cwd()
+if not (ROOT/'src/mab_project').is_dir(): ROOT=ROOT.parent
+assert (ROOT/'data/processed/environment.json').exists(), 'Run data/preprocessing/preprocess_obd.py first.'
+sys.path.insert(0,str(ROOT/'src'))
+sys.path.insert(0,str(ROOT/'experiments'))
+from mab_project.algorithms import PolicySpec
 from mab_project.simulation import simulate
-from mab_project.visualization import make_figures
+from mab_project.metrics import fixed_exploration_slope
+from mab_project.plotting import dataset_figures,experiment_figures
 from run_experiments import run
 
-PROFILE = 'final'
-RECOMPUTE = False
+PROFILE='full'
+RECOMPUTE=False
 if RECOMPUTE:
-    data = run(PROFILE)
-    make_figures(data, ROOT / 'figures' / PROFILE)
-else:
-    data = json.loads((ROOT / 'results' / PROFILE / 'experiments.json').read_text())
-print('Profile:', PROFILE)
-print('Replications:', data['metadata']['config']['profiles'][PROFILE]['replications'])
-print('Master seed:', data['metadata']['config']['seed'])
-print('Recorded simulation seconds:', round(data['metadata']['elapsed_seconds'], 2))
-
-def show_figure(stem):
-    display(Image(filename=str(ROOT / 'figures' / PROFILE / (stem + '.png'))))
-
-def table(headers, rows):
-    from html import escape
-    content = '<table><thead><tr>' + ''.join('<th>' + escape(str(x)) + '</th>' for x in headers) + '</tr></thead><tbody>'
-    for row in rows:
-        content += '<tr>' + ''.join('<td>' + escape(str(x)) + '</td>' for x in row) + '</tr>'
-    display(HTML(content + '</tbody></table>'))
+    run(PROFILE)
+    dataset_figures(ROOT/'data/processed',ROOT/'results/figures/dataset')
+    experiment_figures(ROOT,PROFILE)
+env=json.loads((ROOT/'data/processed/environment.json').read_text())
+data={e:json.loads((ROOT/f'results/data/{PROFILE}/{e}.json').read_text()) for e in ['E1','E2','E3','E4']}
+def figure(stem, dataset=False):
+    directory='dataset' if dataset else PROFILE
+    display(Image(filename=str(ROOT/f'results/figures/{directory}/{stem}.png')))
+print('Profile:',PROFILE,'; master seed:',data['E1']['metadata']['configuration']['master_seed'])
+print('Raw SHA-256:',env['raw_sha256'])
+print('Evaluation:',data['E1']['metadata']['evaluation'])
 """)
 md(r"""
-## 1. Model, conditional expectation, and regret
+## 1. Reproducing the manual data selection
 
-Each arm has an i.i.d. reward stack $X_{i,s}\sim\mathrm{Bernoulli}(\mu_i)$ independent of all other stacks. Means remain fixed. The policy sees only chosen-arm outcomes. The environment uses hidden means for reward generation; evaluation uses them for regret.
+Preprocessing reads five necessary columns in chunks. It reconstructs the minimum-impressions (1000), minimum-clicks (5), and rounded-quantile procedure preserved in the original notebook, then verifies the fixed IDs and reference counts. Position 1 has the largest aggregate CTR; the selection cell deliberately filters `position==2`, which we preserve.
 
-$$\mu^*=\max_i\mu_i,\quad\Delta_i=\mu^*-\mu_i,\quad N_i(T)=\sum_{t=1}^T\mathbf1\{A_t=i\}.$$
-
-Observed reward $Y_t$ is binary, whereas $E[Y_t\mid\mathcal H_{t-1},A_t]=\mu_{A_t}$ is an expectation. Total expectation gives $E[Y_t]=\sum_i\mu_iP(A_t=i)$.
-
-$$R_T=\sum_t(\mu^*-\mu_{A_t})=\sum_i\Delta_iN_i(T),\qquad E[R_T]=\sum_i\Delta_iE[N_i(T)].$$
-
-This cumulative **pseudo-regret** is random through adaptive choices and nonnegative. Realization-based loss $T\mu^*-\sum_tY_t$ also includes reward noise and may be negative. It has the same expectation but is a different random variable. Our simulator checks the regret/count identity in each batch.
+The generated probabilities come from counts in the raw CSV, not the rounded checkpoints. The raw file has no policy column: random/all provenance is declared by the user, corroborated by constant 0.0125 propensity scores and exact count matches. This is not independent proof of file origin.
 """)
 code("""
-# A fresh computation: equal means imply zero pseudo-regret for every policy.
-for spec in MAIN_POLICIES:
-    small = simulate([0.5, 0.5], spec, horizon=100, replications=16, seed=42)
-    assert small['final']['regret']['mean'] == 0
-a = simulate([0.7, 0.3], PolicySpec('UCB1', 'ucb1'), 200, 32, 123)
-b = simulate([0.7, 0.3], PolicySpec('UCB1', 'ucb1'), 200, 32, 123)
-assert a == b
-print('Fresh equal-mean and deterministic-seed checks passed.')
+positions=pd.read_csv(ROOT/'data/processed/position_statistics.csv')
+selected=pd.read_csv(ROOT/'data/processed/selected_arms.csv')
+assert selected.item_id.tolist()==[71,74,16,76,53,37,47,60]
+np.testing.assert_allclose(selected.ctr,selected.clicks/selected.impressions)
+display(positions)
+display(selected[['item_id','impressions','clicks','ctr','ctr_low','ctr_high','gap','rank']])
+print('Selected totals:',int(selected.impressions.sum()),'impressions;',int(selected.clicks.sum()),'clicks')
+print('Best fitted item:',env['best_arm'],'; best-arm probability gap:',env['best_arm_gap'])
+figure('ctr_wilson',dataset=True)
+figure('historical_counts',dataset=True)
+figure('ctr_precision',dataset=True)
 """)
 md(r"""
-## 2. Algorithms and two notions of uncertainty
+## 2. Probability model and historical uncertainty
 
-All policies sample each arm once in random order. Random selection then chooses uniformly. Fixed epsilon-greedy explores uniformly among **all** arms with probability epsilon. Decreasing epsilon uses $\epsilon_t=\min(1,cK/t)$, default $c=10$.
+For fitted $\widehat p_i=s_i/n_i$, generate independent reward stacks $X_{i,u}\sim\mathrm{Bernoulli}(\widehat p_i)$. Conditional on past observations and the selected action,
 
-UCB1 selects the largest $\widehat\mu_{i,N_i(t-1)}+\sqrt{2\ln(t)/N_i(t-1)}$. For fixed n, one-sided Hoeffding gives failure at most $e^{-2nr^2}$; setting this to $t^{-4}$ recovers the canonical radius. A fixed-n statement cannot be substituted conditionally at a random adaptive count without additional argument. Union bounds over reward-stack sample sizes and time provide that argument.
+$$E[Y_t\mid H_{t-1},A_t]=\widehat p_{A_t},\qquad E[Y_t]=\sum_i\widehat p_iP(A_t=i).$$
 
-Thompson Sampling uses independent Beta(1,1) priors. A success increments alpha, a failure increments beta:
+The observed $Y_t$ is 0 or 1; its expected value is a probability. Historical Bernoulli sampling with replacement is distributionally identical to this model, so the simulation horizon can exceed 45,505 historical impressions. Sampling without replacement would change the process and is not used.
 
-$$\mu_i\mid\mathcal H_t\sim\mathrm{Beta}(\alpha_i+s_i,\beta_i+f_i).$$
+Historical CTR standard error is approximately $\sqrt{\widehat p_i(1-\widehat p_i)/n_i}$. Wilson intervals are marginal approximate repeated-sampling intervals. They do not state posterior probabilities, simultaneously cover every item, or correct selection using the same data. Only 5-58 clicks are observed per selected item, and real user/time dependence may violate an i.i.d. historical model.
 
-It draws a plausible **probability** from each posterior and chooses the largest. These are posterior beliefs, while UCB indices are frequentist confidence constructions. Neither is the Monte Carlo interval around a plot of mean performance.
+## 3. Algorithms, Hoeffding, and Bayesian updating
 
-For M independent runs, the plots use pointwise approximate 95% intervals $\bar Z\pm t_{M-1,.975}s/\sqrt M$. Independence holds across runs. Within a trajectory the observations and checkpoints are dependent. The intervals are not simultaneous, and skewed regret can affect approximate coverage. We do not infer statistical significance from interval overlap.
+All policies initially pull every arm once in random order. This is an explicit experimental convention; empirical ties break uniformly. Policies receive no probability vector. Reward and policy generators are separate, and algorithms are evaluated using independent streams.
+
+- **Random:** choose uniformly.
+- **Fixed epsilon-greedy:** explore uniformly among all items with probability epsilon, otherwise maximize the empirical mean.
+- **Decreasing epsilon:** use $\epsilon_t=\min(1,cK/t)$; arbitrary c does not guarantee logarithmic regret.
+- **Canonical UCB1:** maximize $\bar X_{i,N_i(t-1)}+\sqrt{2\ln(t)/N_i(t-1)}$.
+- **Thompson Sampling:** independently sample plausible mean probabilities from Beta posteriors and choose their maximum.
+
+Hoeffding gives $P(|\bar X_{i,n}-\widehat p_i|\geq r)\leq2e^{-2nr^2}$ at a fixed i.i.d. sample size n. Setting the **one-sided** bound to $t^{-4}$ recovers the UCB1 bonus. Adaptive counts require a union over possible counts, rather than naive conditioning on a random sample size. The logarithmic expected-regret guarantee assumes independent stationary bounded rewards and fixed positive gaps; finite plots do not prove it or guarantee a finite-horizon ranking.
+
+With independent Beta(1,1) priors, $p_i\mid H_t\sim\mathrm{Beta}(1+s_i,1+f_i)$. Only the selected posterior updates. Posterior draws represent uncertain **means**, not a posterior expectation or the next Bernoulli reward.
+""")
+code("""
+# Fresh computations, not loaded results: tied means imply zero regret;
+# fixed seeds reproduce the complete record, including action counts.
+for kind in ['random','fixed','decreasing','ucb1','thompson']:
+    r=simulate([0.01,0.01],PolicySpec(kind,kind),100,16,42)
+    assert r['final']['regret']['mean']==0
+args=([0.001,0.01],PolicySpec('UCB1','ucb1'),500,32,123)
+assert simulate(*args)==simulate(*args)
+print('Fresh equal-mean and reproducibility checks passed.')
 """)
 md(r"""
-## 3. Main algorithm comparison
+## 4. Metrics and Monte Carlo uncertainty
 
-Means are (0.6, 0.5, 0.4, 0.3). The seed scheme gives each experiment/policy independent streams, with separate reward and policy generators. There is no paired common-random-number comparison. All algorithms learn online and receive no true means.
+Define $\widehat p^*=\max_i\widehat p_i$ and $\Delta_i=\widehat p^*-\widehat p_i$. The primary metric is cumulative pseudo-regret,
 
-The figures report cumulative pseudo-regret, observed average reward, window-averaged probability of optimal action, and arm-allocation frequencies. The windowed probability differs from the cumulative fraction of optimal choices, which we retain as a separate metric.
+$$R_T=\sum_t(\widehat p^*-\widehat p_{A_t})=\sum_i\Delta_iN_i(T).$$
+
+This is random through the chosen actions. Realization-based loss $T\widehat p^*-\sum_tY_t$ includes additional reward noise and can be negative; expectations agree but random variables differ. The implementation checks both pseudo-regret calculations. It also records average observed reward, cumulative optimal fraction, disjoint-window optimal selection, and final-10% optimal fraction separately.
+
+Across M independent runs, intervals are $\bar Z\pm t_{M-1,.975}s/\sqrt M$. These are **pointwise approximate Monte Carlo intervals for mean performance**, not historical CTR uncertainty or UCB's internal bounds. Checkpoints are correlated within trajectories. Skewed failures can weaken coverage; standard deviations and quantiles are retained. No formal significance test or simultaneous-band claim is made.
+
+## 5. RQ1 / E1: Main algorithm comparison
+
+Full budget: 500 replications, 100,000 decisions, fixed eight-item vector. A separate 64-run pilot extends to 300,000. It shows UCB1's slow learning at the sparse CTR scale, rather than establishing a useful asymptotic crossover. The longer pilot is explicitly separate from full results.
 """)
 code("""
-rows = []
-for name, r in data['main'].items():
-    f = r['final']; s = f['regret']
-    rows.append([name, f\"{s['mean']:.2f} [{s['low']:.2f}, {s['high']:.2f}]\",
-                 f\"{s['sd']:.2f}\", f\"{f['reward']['mean']:.5f}\", f\"{f['late_optimal']['mean']:.4f}\"])
-table(['Policy', 'Pseudo-regret [95% MC interval]', 'Across-run SD', 'Observed reward', 'Optimal fraction (last 10%)'], rows)
-show_figure('main_regret')
-show_figure('learning_metrics')
-show_figure('arm_allocation')
-""")
-md("""
-**Interpretation.** In the final results, Thompson Sampling has the lowest main-instance mean regret. UCB1's conservative radius encourages more exploration. Decreasing epsilon has a small median but a much larger standard deviation, reflecting occasional poor learning. The accompanying Markdown report gives exact numerical comparisons. The random baseline has expected regret T times the mean gap; fixed epsilon has a continuing exploration cost even after learning.
-""")
-code("""
-r = data['main']['Random']
-means = np.array(r['means']); expected = r['horizon'] * (means.max() - means).mean()
-print('Random analytic expected regret:', expected)
-print('Random Monte Carlo mean:', r['final']['regret']['mean'])
-r = data['main']['Decreasing epsilon (c=10)']
-print('Decreasing-epsilon regret quantiles (5%, 50%, 95%):', r['final']['regret_quantiles'])
-print('Maximum observed regret:', max(r['replicate_final']['regret']))
+main=data['E1']['records']['eight_obd_arms']
+rows=[]
+for name,r in main.items():
+    f=r['final'];s=f['regret']
+    rows.append({'policy':name,'mean_regret':s['mean'],'95%_low':s['low'],'95%_high':s['high'],
+                 'sd':s['sd'],'median':f['regret_quantiles'][2],
+                 'average_reward':f['average_reward']['mean'],'late_optimal':f['late_optimal']['mean']})
+display(pd.DataFrame(rows))
+figure('main_regret');figure('main_learning');figure('arm_allocation')
 """)
 md(r"""
-## 4. Reward-gap sensitivity
-
-Two-arm means are $(0.5+\Delta/2,0.5-\Delta/2)$, with the same center and equal within-instance variances. Their common variance changes slightly with delta. Larger gaps should improve identification because concentration resolves a fixed separation more quickly. But pseudo-regret is $\Delta N_{\mathrm{sub}}(T)$: errors become cheaper as delta shrinks. It is essential to inspect both regret and the optimal-action probability.
+**Mechanism:** UCB1's canonical distribution-free bonuses remain large relative to these rare-click CTR differences, so it distributes substantial effort across inferior items. Its theoretical guarantee does not promise the best finite-horizon constant. Thompson Sampling uses the Bernoulli likelihood directly. Fixed/decreasing greedy policies may preserve wrong early rankings, making their across-run distributions skewed. Main-instance rankings are conditional on the fitted vector and budget.
 """)
 code("""
-show_figure('gap_sensitivity')
-rows = []
-for gap, rs in data['gap'].items():
-    for name in ['UCB1', 'Thompson Sampling']:
-        f = rs[name]['final']
-        rows.append([gap, name, f\"{f['regret']['mean']:.2f}\", f\"{f['late_optimal']['mean']:.4f}\"])
-table(['Gap', 'Policy', 'Mean regret', 'Late optimal fraction'], rows)
-""")
-md("""
-**Interpretation.** Smaller gaps reduce late identification accuracy. UCB1's regret is nonmonotone over this gap grid because the error rate and the cost per error move in opposite directions. This finding does not contradict the gap-dependent upper bound, which is not an equality for finite horizons.
+for name in ['Random','UCB1','Thompson Sampling']:
+    r=main[name]
+    print(name,'best-item allocation:',r['final']['allocation']['mean'][-1],
+          '; final bonus if UCB used:',r['final']['ucb_bonus_if_used']['mean'][-1])
+p=np.array(env['probabilities'])
+print('Random analytic expected regret:',next(iter(main.values()))['horizon']*(p.max()-p).mean())
+# Prefix comparisons share trajectories, so these checkpoint estimates are correlated.
+checkpoints=[t for t in [1000,10000,50000,100000] if t<=next(iter(main.values()))['horizon']]
+display(pd.DataFrame([{'round':t,**{name:r['curves']['regret']['mean'][r['rounds'].index(t)] for name,r in main.items()}} for t in checkpoints]))
 """)
 md(r"""
-## 5. Exploration sensitivity
+## 6. RQ2 / E2: Exploration intensity
 
-We vary fixed epsilon over 0.01, 0.03, 0.10, 0.30, and decreasing coefficient c over 1, 10, 50. Small exploration budgets can prolong erroneous early rankings. Large budgets spend reward on arms that are already well understood. A $1/t$ schedule alone does not guarantee logarithmic expected regret for arbitrary constants and gaps. These are sensitivity comparisons on a single instance, not independent training/validation tuning.
+Same fitted vector, horizon, and number of runs. Fixed epsilon in {0,0.01,0.03,0.10,0.20}; decreasing c in {10,100,1000}. E2 uses independent seeds, so its epsilon 0.10 mean need not exactly equal E1. The primary baseline is not chosen post-hoc from a favorable curve.
+
+For positive fixed epsilon, forced exploration contributes $\epsilon\sum_i\Delta_i/K$ expected loss per post-initialization round. Too little exploration can leave empirical estimates at zero except for an early lucky inferior item. Too much exploration keeps incurring reward loss after identifying the best fitted item. Arbitrary decreasing schedules do not guarantee a logarithmic rate.
 """)
 code("""
-show_figure('parameter_sensitivity')
-table(['Setting', 'Mean regret', 'Across-run SD'], [[name, f\"{r['final']['regret']['mean']:.2f}\", f\"{r['final']['regret']['sd']:.2f}\"] for name, r in data['sensitivity'].items()])
+policies=data['E2']['records']['eight_obd_arms']
+rows=[]
+for name,r in policies.items():
+    f=r['final']
+    rows.append({'setting':name,'mean_regret':f['regret']['mean'],'sd':f['regret']['sd'],
+                 'late_optimal':f['late_optimal']['mean'],'forced_explore_pulls':f['exploration_pulls']['mean'],
+                 'exploration_regret':f['exploration_regret']['mean'],'greedy_error_count':f['exploitation_errors']['mean']})
+display(pd.DataFrame(rows))
+figure('epsilon_sensitivity');figure('decreasing_sensitivity')
+print('Fixed epsilon 0.10 unavoidable exploration slope:',fixed_exploration_slope(p,.1))
 """)
 md(r"""
-## 6. Time horizon
+**Interpretation:** This is sensitivity on one selected environment, not generalizable hyperparameter optimization. Look at both average performance and variability; a small median with a large mean indicates that poor runs matter.
 
-We use the same main trajectories at several checkpoints. All policies are horizon-independent; no decision uses a future horizon. Outcomes at different horizons are correlated. For fixed positive gaps UCB1 has a logarithmic expected-regret upper bound. Fixed epsilon incurs linear exploration loss if some arm is suboptimal. Plotting $R_T/T$ and $R_T/\log T$ helps interpret curves but does not prove either asymptotic statement.
+## 7. RQ3 / E3: Actual reward-gap sensitivity
+
+The fitted best item 60 is paired with 47,37,71. These are actual subset probabilities, not transformed CTRs. Changing the competing item also changes its Bernoulli variance. This prevents a pure causal interpretation of gap alone.
+
+For two arms, $R_T=\Delta N_{sub}(T)$. A smaller gap makes identification harder but also reduces loss per mistaken selection. Regret need not be monotone as a function of difficulty.
 """)
 code("""
-show_figure('horizon_sensitivity')
-rows = []
-for t in data['horizons']:
-    row = [t]
-    for name in data['main']:
-        r = data['main'][name]
-        row.append(f\"{r['curves']['regret']['mean'][r['rounds'].index(t)]:.2f}\")
-    rows.append(row)
-table(['T'] + list(data['main']), rows)
-""")
-md("""
-**Interpretation.** In the final run, fixed epsilon has lower mean regret than UCB1 at 500 rounds, but UCB1 performs better by 30,000. Short-horizon performance and asymptotic growth answer different questions.
+rows=[]
+for pair,records in data['E3']['records'].items():
+    for name,r in records.items():
+        delta=abs(r['probabilities'][0]-r['probabilities'][1])
+        sub=np.array(r['replicate_final']['counts'])[:,1]
+        np.testing.assert_allclose(np.array(r['replicate_final']['regret']),delta*sub,atol=1e-7)
+        rows.append({'items':pair,'policy':name,'gap':delta,'inferior_pulls':sub.mean(),
+                     'regret':r['final']['regret']['mean'],'late_optimal':r['final']['late_optimal']['mean']})
+display(pd.DataFrame(rows));figure('gap_sensitivity')
 """)
 md(r"""
-## 7. Direct Hoeffding concentration experiment
+## 8. RQ3 / E4: Historical uncertainty and nested bootstrap
 
-For fixed $\mu=0.5$ and sample size n, generate 100,000 independent binomial counts. Each count has exactly the distribution of the sum of n i.i.d. Bernoulli observations. We measure $P(|\hat\mu_n-\mu|\geq0.1)$, compare with an exact binomial sum and $\min(1,2e^{-2n(0.1)^2})$, and use Wilson intervals for Monte Carlo proportions. These are fixed-n samples, not adaptively collected bandit data.
+Wilson intervals and relative SE describe uncertainty before simulation. For the selected binary samples, resampling observations with replacement gives exactly $s_i^*\sim\mathrm{Binomial}(n_i,\widehat p_i)$ and a fitted alternative probability $p_i^*=s_i^*/n_i$.
 
-For a single confidence level valid over all arms and sample sizes, an illustrative union-bound radius is $\sqrt{\ln(\pi^2Kn^2/(3\delta))/(2n)}$. Summing $6\delta/(\pi^2Kn^2)$ over arms and n gives delta. This differs from canonical UCB1 and clarifies the extra work needed for adaptive sampling guarantees.
+The cheap CTR diagnostic uses 20,000 outer vectors. Nested policy comparisons use **20 outer vectors and 50 inner runs per vector/policy**, with T=50,000 in full mode. Each conditional inner mean/SE is saved. Outer-mean intervals use outer environments as units, not pooled inner runs. Their spread still contains finite inner Monte Carlo noise. This is a sensitivity analysis conditional on selecting these arms, not a posterior probability, complete population confidence assessment, or selection-bias correction.
 """)
 code("""
-show_figure('hoeffding_concentration')
-table(['n', 'Deviation count', 'MC probability', 'Exact binomial', 'Hoeffding bound', 'Wilson upper'],
-      [[r['n'], r['deviations'], f\"{r['empirical']:.6g}\", f\"{r['exact']:.6g}\", f\"{r['hoeffding']:.6g}\", f\"{r['high']:.6g}\"] for r in data['concentration']])
-""")
-md("""
-**Interpretation.** The exact and empirical tails decline as n grows, and Hoeffding provides a conservative upper bound. Zero observed events at n=500 is compatible with a nonzero exact event probability. The experiment checks the fixed-sample statement, not a conditional confidence claim at a random bandit sample size.
+e4=data['E4']
+print('Nested design:',e4['outer'],'outer vectors x',e4['inner'],'inner runs; T=',e4['horizon'])
+display(pd.DataFrame({'item_id':e4['arm_ids'],'bootstrap_best_frequency':e4['bootstrap_best_arm_frequency']}))
+display(pd.DataFrame([{'policy':name,'mean_over_outer_vectors':r['mean_over_bootstrap_environments']['mean'],
+                      'outer_5%':r['outer_distribution_quantiles'][0],
+                      'outer_median':r['outer_distribution_quantiles'][1],
+                      'outer_95%':r['outer_distribution_quantiles'][2]} for name,r in e4['policies'].items()]))
+print('Fraction of sampled outer vectors where TS mean regret < UCB1 mean regret:',e4['fraction_outer_thompson_lower_mean'])
+figure('ctr_bootstrap_sensitivity')
 """)
 md(r"""
-## 8. More arms with controlled gaps
+## 9. Limitations, references, and next steps
 
-For K=2,4,8,16, use means (0.6,0.5,...,0.5). Every inferior arm has gap 0.1. The policy is not told that their means match. Additional arms therefore add unknown alternatives without changing individual gap difficulty. The decreasing schedule cK/t deliberately gives a larger exploration budget when K increases.
+The original random/all file declaration is not encoded in a local CSV policy field. Historical intervals assume i.i.d. observations and do not account for the original selection, user dependence, or time changes. The simulator deliberately imposes stationarity and independence. All policy results are finite-budget results, with approximate pointwise intervals. Bootstrap conclusions are conditional on the selected items, and rare poor algorithm outcomes remain important.
+
+We omit replay because filtering logs to eight items does not itself establish a uniformly randomized eight-arm logging scheme. No synthetic transformation, contextual model, or number-of-arms extension is needed for the current research questions. Final reports will be written separately. The preliminary five-slide talk uses the supplied LaTeX template.
+
+Sources: [OBD release](https://research.zozo.com/data.html); Sutton and Barto (2018), Chapter 2; [Lattimore and Szepesvari (2020)](https://tor-lattimore.com/downloads/book/book.pdf), Chapters 4,5,7; [Auer et al. (2002)](https://doi.org/10.1023/A:1013689704352); [Bubeck and Cesa-Bianchi (2012)](https://arxiv.org/abs/1204.5721); [Russo et al. (2018)](https://arxiv.org/abs/1707.02038).
+
+See `docs/research_plan.md`, `docs/mathematics.md`, and `docs/sources.md` for concise supporting material. Machine-readable results live in `results/data/`, and all displayed experiment plots derive from executed records.
 """)
-code("""
-show_figure('number_of_arms')
-table(['K', 'Policy', 'Mean regret', 'Late optimal fraction'],
-      [[k, name, f\"{r['final']['regret']['mean']:.2f}\", f\"{r['final']['late_optimal']['mean']:.4f}\"]
-       for k, rs in data['arms'].items() for name, r in rs.items()])
-""")
-md("""
-**Interpretation.** Adding inferior alternatives increases regret in the tested families. The decreasing schedule has lower mean regret than Thompson Sampling at K=16 in the final results. This rules out a universal empirical ranking even within our controlled collection.
-
-## 9. Conclusions and limits
-
-Concentration explains why close arm means take more evidence to distinguish. Posterior sampling uses a different representation of uncertainty and performs strongly on the main instance. Probability of choosing the best arm, cumulative loss, and variability across runs should be reported together.
-
-Our intervals are approximate and pointwise, not simultaneous guarantees. Rare decreasing-exploration failures can remain imprecisely measured. We study stationary independent Bernoulli models and a single Beta prior. We do not infer real-world applicability, universal dominance, or asymptotic proof from finite experiments. See `report/report.md` for complete discussion and `results/final/summary.csv` for processed summaries.
-
-## References and implementation
-
-- Sutton and Barto (2018), *Reinforcement Learning: An Introduction*, Chapter 2.
-- Lattimore and Szepesvari (2020), *Bandit Algorithms*, Chapters 4, 5, 7. https://tor-lattimore.com/downloads/book/book.pdf
-- Auer, Cesa-Bianchi, Fischer (2002), *Finite-time Analysis of the Multiarmed Bandit Problem*, Machine Learning 47, 235-256. https://doi.org/10.1023/A:1013689704352
-- Bubeck and Cesa-Bianchi (2012), *Regret Analysis of Stochastic and Nonstochastic Multi-armed Bandit Problems*. https://arxiv.org/abs/1204.5721
-- Russo et al. (2018), *A Tutorial on Thompson Sampling*. https://arxiv.org/abs/1707.02038
-
-The code, saved seeds, configuration, figures, and tests form part of this notebook's reproducibility record. No external dataset is needed.
-""")
-n.cells = cells
-n.metadata = {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
-              "language_info": {"name": "python", "version": platform.python_version()}}
-(ROOT / "notebooks").mkdir(exist_ok=True)
-nbf.write(n, ROOT / "notebooks/experiments.ipynb")
-print("Built guided notebook.")
+n=nbf.v4.new_notebook(cells=cells,metadata={'kernelspec':{'display_name':'Python 3','language':'python','name':'python3'},
+    'language_info':{'name':'python','version':platform.python_version()}})
+nbf.validate(n);nbf.write(n,ROOT/'notebooks/experiments.ipynb')
+print('Built OBD notebook.')

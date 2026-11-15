@@ -1,11 +1,19 @@
-# Consulted sources and claim support
+# Sources and provenance
 
-Consulted on 2026-11-13. We paraphrase and derive equations in our own notation; no large passages or publisher figures are reproduced. The downloaded/input publications are not redistributed in this repository.
+Dataset documentation consulted on 15 November 2026:
 
-1. Sutton and Barto (2018), *Reinforcement Learning: An Introduction*, second edition, MIT Press. Chapter 2 from the user's supplied library extract: action values, incremental empirical means, epsilon-greedy, UCB, repeated testbeds. Publisher details checked at https://mitpress.mit.edu/9780262039246/reinforcement-learning/ .
-2. Lattimore and Szepesvari (2020), *Bandit Algorithms*, Cambridge University Press. Free online edition https://tor-lattimore.com/downloads/book/book.pdf . Chapters 4 (regret/count decomposition), 5 (concentration), 7 (adaptive sample-size issue and UCB analysis). The book's general subgaussian UCB constants need not equal bounded-reward canonical UCB1 constants.
-3. Auer, Cesa-Bianchi, and Fischer (2002), *Machine Learning* 47, 235-256, DOI 10.1023/A:1013689704352. Author-hosted paper https://cesa-bianchi.di.unimi.it/Pubblicazioni/ml-02.pdf . Theorem 1 and proof support the exact UCB1 index and regret upper bound stated in the reports.
-4. Bubeck and Cesa-Bianchi (2012), *Foundations and Trends in Machine Learning* 5(1), 1-122, DOI 10.1561/2200000024. https://arxiv.org/abs/1204.5721 , section 2.2: optimism and Chernoff-Hoeffding analysis. Contextual/adversarial material is background, not an experimental claim here.
-5. Russo, Van Roy, Kazerouni, Osband, and Wen (2018), *Foundations and Trends in Machine Learning* 11(1), 1-96, DOI 10.1561/2200000070. https://arxiv.org/abs/1707.02038 , beta-Bernoulli model and Algorithm 3.2: posterior sampling and success/failure updates. The arXiv version includes later revisions; the bibliography cites the published 2018 article.
+- ZOZO's [data release](https://research.zozo.com/data.html) defines `item_id`, `click`, positions 1/2/3, campaign/policy filenames, and `propensity_score`.
+- The authors' [OBD README](https://github.com/st-tech/zr-obp/blob/master/obd/README.md) distinguishes small repository example files from full data. We use the user-provided `data/all.csv`.
+- Yuta Saito, Shunsuke Aihara, Megumi Matsutani, Yusuke Narita. *Open Bandit Dataset and Pipeline: Towards Realistic and Reproducible Off-Policy Evaluation*. [arXiv:2008.07146](https://arxiv.org/abs/2008.07146), linked by the release documentation. No valid replay evaluation is claimed here.
 
-Student-t Monte Carlo intervals and Wilson intervals are standard statistical constructions implemented explicitly in `metrics.py`; their formulas, approximation limits, and testing are documented in the report and tests. No claim of exact small-sample coverage for the t intervals or of a multiple-comparison correction is made.
+The local CSV has no explicit campaign/policy field. Its origin as random/all is the user's declaration, corroborated by constant 0.0125 propensities and the exact selected-count matches. This cannot independently prove file provenance. Checksums are saved in the generated environment metadata; the original selection notebook remains unchanged.
+
+Probability references retained from the earlier consulted project:
+
+1. Richard S. Sutton and Andrew G. Barto. *Reinforcement Learning: An Introduction*, 2nd edition, MIT Press, 2018, Chapter 2. [Publisher](https://mitpress.mit.edu/9780262039246/reinforcement-learning/).
+2. Tor Lattimore and Csaba Szepesvari. *Bandit Algorithms*, Cambridge University Press, 2020, Chapters 4,5,7. [Free edition](https://tor-lattimore.com/downloads/book/book.pdf). Regret, concentration, and adaptive sample counts.
+3. Peter Auer, Nicolo Cesa-Bianchi, Paul Fischer. Finite-time Analysis of the Multiarmed Bandit Problem. *Machine Learning* 47:235-256, 2002. [DOI](https://doi.org/10.1023/A:1013689704352), Theorem 1.
+4. Sebastien Bubeck and Nicolo Cesa-Bianchi. Regret Analysis of Stochastic and Nonstochastic Multi-armed Bandit Problems. *Foundations and Trends in Machine Learning* 5(1):1-122, 2012. [Open version](https://arxiv.org/abs/1204.5721), section 2.2.
+5. Daniel J. Russo, Benjamin Van Roy, Abbas Kazerouni, Ian Osband, Zheng Wen. A Tutorial on Thompson Sampling. *Foundations and Trends in Machine Learning* 11(1):1-96, 2018. [Open version](https://arxiv.org/abs/1707.02038). Beta-Bernoulli updating and posterior draws.
+
+Explicit Wilson score and Student-t Monte Carlo formulas are in `statistics.py`; their different statistical meanings and approximation limitations are in [mathematics.md](mathematics.md). Source figures or old synthetic numerical findings are not reused as current evidence.

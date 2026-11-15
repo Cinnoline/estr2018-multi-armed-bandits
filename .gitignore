@@ -12,5 +12,10 @@ node_modules/
 *.synctex.gz
 *.bbl
 *.blg
-results/quick/
-figures/quick/
+results/data/quick/
+results/figures/quick/
+.archive/
+data/all.csv
+*.nav
+*.snm
+*.toc

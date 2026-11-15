@@ -1,0 +1,93 @@
+\documentclass[aspectratio=169,12pt]{beamer}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,booktabs,graphicx}
+
+\newif\ifextraintro
+\extraintrofalse % Change to \extraintrotrue for a second introduction slide.
+
+\definecolor{navy}{HTML}{18344B}
+\definecolor{teal}{HTML}{007F86}
+\setbeamercolor{normal text}{fg=navy,bg=white}
+\setbeamercolor{structure}{fg=teal}
+\setbeamercolor{frametitle}{fg=navy}
+\setbeamercolor{block title}{fg=teal,bg=white}
+\setbeamercolor{block body}{fg=navy,bg=teal!6}
+\setbeamerfont{frametitle}{size=\Large,series=\bfseries}
+\setbeamerfont{title}{size=\LARGE,series=\bfseries}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize items}[circle]
+\setbeamersize{text margin left=9mm,text margin right=9mm}
+\setbeamertemplate{footline}{%
+  \hspace*{9mm}\scriptsize ESTR2018\enspace Probability for Engineers
+  \hfill\insertframenumber/\inserttotalframenumber\hspace*{9mm}\vspace*{3mm}}
+\newcommand{\placeholderfigure}[1]{%
+  \fbox{\parbox[c][3.25cm][c]{0.92\linewidth}{\centering
+  \textcolor{teal}{\textbf{Insert your figure or table here}}\par\medskip
+  \small #1}}}
+
+
+\title{[Your project title]}
+\author{[Student 1 full name] \and [Student 2 full name]}
+\institute{ESTR2018: Probability for Engineers\\
+The Chinese University of Hong Kong}
+\date{December 2, 2026}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{Introduction}
+  \begin{itemize}
+    \setlength\itemsep{1em}
+    \item {}[Brief background and motivation.]
+    \item {}[The problem you study and the aim of your project.]
+  \end{itemize}
+\end{frame}
+
+% Optional second introduction slide.
+\ifextraintro
+  \begin{frame}{Problem setup}
+    [Additional background or a diagram introducing your problem.]
+  \end{frame}
+\fi
+
+\begin{frame}{Methodology}
+  \begin{itemize}
+    \setlength\itemsep{1em}
+    \item {}[The main ideas and probability concepts used in your project.]
+    \item {}[Your approach, with relevant equations or illustrations.]
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Numerical results}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{0.59\textwidth}
+      \placeholderfigure{[Your main results]}
+      % To insert a figure, replace the line above with:
+      % \includegraphics[width=\linewidth,height=4.2cm,keepaspectratio]{result.pdf}
+    \end{column}
+    \begin{column}{0.37\textwidth}
+      [Briefly describe the results and what they show.]
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% If one results slide is sufficient, merge this content into the previous slide.
+\begin{frame}{Results and conclusion}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{0.59\textwidth}
+      \placeholderfigure{[Additional results, if needed]}
+    \end{column}
+    \begin{column}{0.37\textwidth}
+      [Discussion of the results.]
+      \bigskip
+
+      [The main takeaway from your project.]
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\end{document}

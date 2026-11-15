@@ -1,27 +1,33 @@
-# Five-minute presentation script
+# Preliminary presentation: 4.5 minutes, then 30 seconds Q&A
 
-Six slides, target 5:00 including short pauses. There are 540 spoken words: about 4:10 at 130 words/minute, leaving about 50 seconds for pauses and explaining the plots. The actual delivery should be rehearsed. Sources and replication details appear in slide notes. Team members can split after slide 3.
+Date: December 2, 2026. Fill in team names in the LaTeX source. The script contains 448 spoken words, leaving roughly one minute of a 4.5-minute slot for explaining plots and pauses at 130 words/minute. Timings include those pauses. Rehearse before presenting; Q&A is separate from the 270-second talk.
 
-## Slide 1 - Multi-Armed Bandits (0:00-0:35)
+## Slide 1 - Title (0:00-0:20)
 
-Imagine choosing which advertisement to show. Each display gives a click or no click, but the click probabilities are unknown. We want to earn clicks while learning which advertisement is best. This is the exploration-exploitation problem. Our project asks how different ways of representing uncertainty change learning efficiency, and why a harder identification problem does not always mean greater regret.
+Our project studies the exploration-exploitation trade-off in multi-armed bandits. We use real click observations to calibrate a simple probability model, then investigate how exploration strategies and reward gaps affect learning and cumulative regret.
 
-## Slide 2 - Five exploration strategies (0:35-1:35)
+## Slide 2 - Introduction (0:20-1:05)
 
-We compare five strategies. Random selection is our reference. Fixed epsilon-greedy explores randomly a fixed fraction of the time, while a decreasing version reduces that fraction over time. UCB1 adds an uncertainty bonus to each empirical reward average. Hoeffding's inequality bounds a fixed-sample estimation error exponentially in the sample size. Choosing a failure level proportional to t to the minus four gives the square-root bonus shown here. Adaptive sample sizes require union bounds over possible counts, so this is more subtle than a fixed confidence interval. Thompson Sampling uses Bayesian inference instead. A success or failure updates a Beta posterior, and the algorithm samples one plausible probability for each arm before choosing the largest.
+Imagine a recommendation system choosing which item to display. It observes a click or no click only for the selected item, and does not know each item's reward probability. Exploitation chooses what currently looks best. Exploration collects information about uncertain alternatives. A lucky early click can make a poor item look promising, especially when clicks are rare. We compare exploration strategies and vary their exploration intensity and reward gaps to understand how probability estimates influence decisions.
 
-## Slide 3 - Regret changes with the horizon (1:35-2:35)
+## Slide 3 - Methodology (1:05-2:10)
 
-We ran 512 independent replications per configuration. Here the arm probabilities are 0.6, 0.5, 0.4, and 0.3. Pseudo-regret adds the difference between the best probability and the probability of the chosen arm. At 30,000 decisions, Thompson Sampling has mean regret about 49, compared with 263 for UCB1 and 480 for fixed epsilon 0.10. This does not contradict UCB1's logarithmic guarantee: a valid upper bound need not have the best finite-horizon constant. The ranking also depends on time. Fixed epsilon beats UCB1 at 500 decisions, but UCB1 performs better by 30,000. Decreasing exploration performs well on average, although occasional poor learning runs make it much more variable.
+We use the Open Bandit Dataset under the random logging policy, campaign all, and recommendation position two. Eight items were already selected in our preprocessing notebook. Recomputing their statistics gives 45,505 historical impressions. The fitted click probabilities range from about 0.081 to 1.024 percent. We generate fresh independent Bernoulli rewards from these fitted probabilities, rather than replaying the historical log. We compare epsilon-greedy, UCB1, and Thompson Sampling against a random reference. UCB1 adds a confidence bonus motivated by Hoeffding's inequality. Thompson Sampling updates Beta distributions after successes and failures and samples plausible means. Pseudo-regret sums the probability loss from selecting inferior items. Each main algorithm receives the same fitted environment over 500 independent runs of 100,000 decisions.
 
-## Slide 4 - Smaller gaps make identification harder (2:35-3:25)
+## Slide 4 - Numerical results (2:10-3:20)
 
-Next we use two arms and vary their probability gap while keeping their center at one half. The left plot shows that smaller gaps make the optimal arm harder to identify. However, look at the regret plot: the values need not increase as the gap shrinks. Each wrong choice costs exactly the gap, so a small gap means both more mistakes and cheaper mistakes. For UCB1, mean regret peaks at an intermediate tested gap. This is why we need both optimal-action selection and regret to understand learning difficulty.
+The curves show mean cumulative pseudo-regret, with pointwise Monte Carlo uncertainty. At 100,000 decisions, random selection has regret about 635. Fixed epsilon at 0.10 gives about 124, UCB1 about 593, and Thompson Sampling about 68. Why does canonical UCB1 explore so much? Its distribution-free confidence bonuses remain much larger than these small click-probability gaps, so it continues sampling inferior items. This does not contradict its logarithmic expected-regret upper bound. The theorem does not promise the best finite-horizon constant, and these sparse rewards delay discrimination. Thompson Sampling performs well here using the Bernoulli likelihood, but these results do not establish a universal policy ranking.
 
-## Slide 5 - Hoeffding concentration in direct samples (3:25-4:20)
+## Slide 5 - Results and conclusion (3:20-4:30)
 
-To connect the bandit results directly to probability, we independently generate fixed-size Bernoulli samples. We count how often the empirical probability differs from one half by at least 0.1. The empirical probabilities track exact binomial calculations, while Hoeffding remains above them. With 100 observations, the empirical deviation probability is about 0.056, compared with a bound of 0.271. The bound is useful but conservative, helping explain UCB1's exploration cost. At 500 observations, our experiment sees no deviations, but the exact event probability is still positive. Zero observed events do not establish impossibility.
+The exploration study shows a trade-off within epsilon-greedy. With no continued exploration, a first lucky click can lock the algorithm onto an inferior item. Large epsilon keeps spending reward on exploration after learning. Among the fixed values tested at this budget, 0.10 has the lowest mean regret. That is an instance-specific sensitivity result, not a generally optimal parameter. We also ran actual two-item gap comparisons and a nested bootstrap sensitivity analysis. Smaller gaps make identification harder but reduce the cost of each error. Historical CTR estimates remain uncertain because observed clicks are sparse and the items were selected using the same data. Our remaining work is to synthesize the findings into the assessment reports and rehearse the final delivery.
 
-## Slide 6 - Conclusions and scope (4:20-5:00)
+## Q&A preparation (not part of the timed talk)
 
-Our investigation shows that uncertainty representation matters: confidence optimism and posterior sampling explore differently. We also find that identifying the best option and minimizing opportunity cost are different objectives. The notebook includes further studies of exploration parameters and the number of arms. All figures come from executed, seeded simulations with tests and saved results. Our conclusions apply to the stationary Bernoulli instances we studied. Finite simulations do not prove asymptotic regret rates, and the observed ranking changes across horizons and environments.
+- **Are 100,000 decisions possible with 45,505 impressions?** Yes. We simulate from fitted Bernoulli probabilities, equivalent to independent historical resampling with replacement. We are not consuming the log.
+- **Is the best real-world item known?** Item 60 is best in the fitted vector. Historical estimation, dependence, and selection uncertainty prevent treating that as population certainty.
+- **Do plot intervals include CTR uncertainty?** E1 intervals quantify simulation variability conditional on one vector. E4 varies vectors separately using an explicit outer/inner design.
+- **Did UCB1 fail its guarantee?** No. It uses the canonical coefficient and bounded-reward assumptions in simulation; its upper bound can be conservative at these small gaps and finite horizons.
+- **Why no replay?** Restricting logs to eight items alone does not establish a valid uniform eight-arm replay policy, so we make a calibrated-simulation claim instead.
+
+Sources: OBD documentation and dataset paper; Auer et al. (2002), Theorem 1; Russo et al. (2018). Full links are in `docs/sources.md`.

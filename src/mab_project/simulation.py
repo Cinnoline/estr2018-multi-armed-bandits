@@ -1,71 +1,95 @@
-"""Batched independent Monte Carlo simulation with compact checkpoint storage."""
-import hashlib
+"""Sequential decisions vectorized across replications, with checkpoint storage."""
 from dataclasses import asdict
+import hashlib
 import numpy as np
-from .bandits import BernoulliBandit
+from .environment import BernoulliBandit
 from .algorithms import BatchedPolicy
-from .metrics import summary
+from .metrics import gaps, count_regret
+from .statistics import mc_summary
 
 
 def stable_seed(master, key):
-    """Ordering-independent seeds, unlike Python's process-randomized hash()."""
-    digest = hashlib.sha256(f"{master}:{key}".encode()).digest()
-    return int.from_bytes(digest[:8], "little")
+    return int.from_bytes(hashlib.sha256(f'{master}:{key}'.encode()).digest()[:8], 'little')
 
 
-def simulate(means, spec, horizon, replications, seed, checkpoint_count=180):
-    if horizon < len(means) or replications < 2:
-        raise ValueError("Horizon must cover all arms and replications must exceed one")
-    env = BernoulliBandit(means)
-    policy_seed, reward_seed = np.random.SeedSequence(seed).spawn(2)
-    policy = BatchedPolicy(spec, replications, len(means), np.random.default_rng(policy_seed))
-    rewards_rng = np.random.default_rng(reward_seed)
-    checkpoints = np.unique(np.r_[np.arange(1, min(25, horizon) + 1),
-        np.geomspace(1, horizon, checkpoint_count).astype(int),
-        [x for x in [100, 500, 1000, 5000, 10000, 15000, 30000] if x <= horizon], horizon])
-    checkpoint_set = set(checkpoints)
-    cumulative_reward = np.zeros(replications)
-    cumulative_regret = np.zeros(replications)
-    cumulative_optimal = np.zeros(replications)
-    block_optimal = np.zeros(replications)
-    block_size = max(20, horizon // 100)
-    block_rounds, block_stats = [], []
-    curves = {key: [] for key in ["regret", "reward", "optimal_fraction"]}
-    final_window_start = max(1, horizon - max(1, horizon // 10) + 1)
-    final_window_optimal = np.zeros(replications)
-    for t in range(1, horizon + 1):
-        actions = policy.select(t)
-        reward = env.pull(actions, rewards_rng)
-        policy.update(actions, reward)
-        optimal = env.gaps[actions] == 0
-        cumulative_reward += reward
-        cumulative_regret += env.gaps[actions]
-        cumulative_optimal += optimal
-        block_optimal += optimal
-        if t >= final_window_start:
-            final_window_optimal += optimal
-        if t in checkpoint_set:
-            for key, values in [("regret", cumulative_regret),
-                                ("reward", cumulative_reward / t),
-                                ("optimal_fraction", cumulative_optimal / t)]:
-                curves[key].append(summary(values))
-        if t % block_size == 0:
-            block_rounds.append(t)
-            block_stats.append(summary(block_optimal / block_size))
-            block_optimal.fill(0)
-    # Identity is checked against independent count-based bookkeeping.
-    if not np.allclose(cumulative_regret, policy.counts @ env.gaps, atol=1e-8):
-        raise AssertionError("Regret/count identity failed")
-    return {"spec": asdict(spec), "means": env.means.tolist(), "horizon": horizon,
-        "replications": replications, "seed": seed, "rounds": checkpoints.tolist(),
-        "curves": {key: {field: [v[field] for v in vals] for field in vals[0]}
-                   for key, vals in curves.items()},
-        "block_rounds": block_rounds, "block_optimal": block_stats,
-        "final": {"regret": summary(cumulative_regret),
-                  "reward": summary(cumulative_reward / horizon),
-                  "optimal_fraction": summary(cumulative_optimal / horizon),
-                  "late_optimal": summary(final_window_optimal / (horizon - final_window_start + 1)),
-                  "arm_frequencies": summary(policy.counts / horizon),
-                  "regret_quantiles": np.quantile(cumulative_regret, [0.05, 0.5, 0.95]).tolist()},
-        "replicate_final": {"regret": cumulative_regret.tolist(),
-                            "counts": policy.counts.tolist()}}
+def simulate(probabilities, spec, horizon, runs, seed, *, checkpoints=None, group_size=None, curves=True):
+    """Matrix probabilities are reserved for explicit nested bootstrap designs.
+
+    In that case group_size gives inner runs per outer environment. Summary
+    intervals use independent OUTER mean outcomes; raw final outcomes allow
+    separate conditional inner-run summaries. Pooled inner rows are never used
+    as independent historical-data uncertainty replications.
+    """
+    env = BernoulliBandit(probabilities)
+    p = env.probabilities
+    if not isinstance(horizon, int) or horizon < 1 or runs < 2:
+        raise ValueError('Need a positive integer horizon and at least two runs')
+    if p.ndim == 2 and (len(p) != runs or group_size is None or runs % group_size):
+        raise ValueError('Matrix probabilities require correctly grouped nested runs')
+    ps, rs = np.random.SeedSequence(seed).spawn(2)
+    policy = BatchedPolicy(spec, runs, p.shape[-1], np.random.default_rng(ps))
+    reward_rng = np.random.default_rng(rs)
+    delta = gaps(p)
+    if p.ndim == 1:
+        gap_for = lambda actions: delta[actions]
+    else:
+        gap_for = lambda actions: delta[np.arange(runs), actions]
+    def stats(x):
+        y = np.asarray(x)
+        if group_size:
+            y = y.reshape((-1, group_size) + y.shape[1:]).mean(axis=1)
+        return mc_summary(y)
+    targets = np.unique(np.r_[np.geomspace(1, horizon, 140).astype(int),
+        [t for t in (10,100,1000,10000,25000,50000,100000,200000,300000) if t <= horizon],
+        list(checkpoints or []), horizon])
+    targets = targets[(targets >= 1) & (targets <= horizon)]
+    checkpoint_set = set(targets)
+    reward_sum, regret_sum, optimal_sum = np.zeros((3, runs))
+    explored, exploration_regret, exploitation_errors = np.zeros((3, runs))
+    window_sum = np.zeros(runs)
+    width = max(1, horizon//100)
+    last_start = horizon - max(1, horizon//10) + 1
+    late_optimal, late_reward = np.zeros((2, runs))
+    records = {key: [] for key in ['regret','average_reward','optimal_fraction']}
+    windows = []
+    for t in range(1, horizon+1):
+        a = policy.select(t)
+        y = env.pull(a, reward_rng)
+        policy.update(a, y)
+        d = gap_for(a)
+        optimal = d == 0
+        reward_sum += y; regret_sum += d; optimal_sum += optimal
+        window_sum += optimal
+        explored += policy.last_explored
+        exploration_regret += d * policy.last_explored
+        if t > p.shape[-1] and spec.kind in {'fixed','decreasing'}:
+            exploitation_errors += (~optimal) & (~policy.last_explored)
+        if t >= last_start:
+            late_optimal += optimal; late_reward += y
+        if curves and t in checkpoint_set:
+            for key, x in [('regret',regret_sum),('average_reward',reward_sum/t),('optimal_fraction',optimal_sum/t)]:
+                records[key].append(stats(x))
+        if curves and (t % width == 0 or t == horizon):
+            denominator = width if t % width == 0 else t % width
+            windows.append({'round': t, 'width': denominator, 'optimal_probability': stats(window_sum/denominator)})
+            window_sum.fill(0)
+    np.testing.assert_allclose(regret_sum, count_regret(p, policy.counts), rtol=1e-10, atol=1e-7)
+    late_width = horizon-last_start+1
+    final = {key: stats(value) for key, value in {
+        'regret': regret_sum, 'average_reward': reward_sum/horizon,
+        'optimal_fraction': optimal_sum/horizon, 'late_optimal': late_optimal/late_width,
+        'late_reward': late_reward/late_width, 'allocation': policy.counts/horizon,
+        'exploration_pulls': explored, 'exploration_regret': exploration_regret,
+        'exploitation_errors': exploitation_errors,
+        'final_empirical_means': policy.empirical_means,
+        'ucb_bonus_if_used': np.sqrt(2*np.log(horizon+1)/np.maximum(policy.counts,1))}.items()}
+    final['regret_quantiles'] = np.quantile(regret_sum, [.05,.25,.5,.75,.95,.99]).tolist()
+    return {'spec': asdict(spec), 'probabilities': (p[::group_size] if p.ndim==2 else p).tolist(),
+        'horizon': horizon, 'runs': runs, 'seed': seed, 'inner_runs': group_size,
+        'summary_unit': 'outer_environment_mean' if group_size else 'independent_simulation_run',
+        'rounds': targets.tolist() if curves else [],
+        'curves': {k: {f: [s[f] for s in v] for f in v[0]} for k,v in records.items() if v},
+        'windows': windows, 'final': final,
+        'replicate_final': {'regret': regret_sum.tolist(), 'reward': reward_sum.tolist(),
+            'counts': policy.counts.tolist(), 'successes': policy.successes.tolist(),
+            'late_optimal': (late_optimal/late_width).tolist()}}

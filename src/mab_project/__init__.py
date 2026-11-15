@@ -1,3 +1,2 @@
-"""Stochastic Bernoulli bandit research project."""
-
-__version__ = "1.0.0"
+"""OBD-calibrated stationary Bernoulli bandit experiments for ESTR2018."""
+__version__ = "2.0.0"

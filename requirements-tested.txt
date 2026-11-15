@@ -1,8 +1,9 @@
-# Versions actually used on Python 3.14.6 for final experiments and notebook QA.
+# Versions used on Python 3.14.6 for the OBD rebuild.
 # Install requirements.txt instead when using an older compatible Python version.
 numpy==2.5.1
 scipy==1.18.1
 matplotlib==3.11.2
+pandas==3.1.0
 nbformat==5.11.1
 jupyter_client==8.10.0
 ipykernel==7.4.0

@@ -1,0 +1,132 @@
+{
+  "rows": 1374327,
+  "timestamp_min": "2019-11-24 00:00:00.007365+00:00",
+  "timestamp_max": "2019-11-30 23:59:59.408889+00:00",
+  "propensity_min": 0.0125,
+  "propensity_max": 0.0125,
+  "used_columns": [
+    "item_id",
+    "position",
+    "click",
+    "timestamp",
+    "propensity_score"
+  ],
+  "dropped_rows": 0,
+  "dataset": "Open Bandit Dataset",
+  "campaign": "all",
+  "logging_policy_declared_by_user": "random",
+  "logging_policy_verification": "CSV has no policy label; uniform 0.0125 propensities and reference counts checked",
+  "raw_path": "/home/cinnoline/Documents/cuhk/estr2018/project/data/all.csv",
+  "raw_sha256": "f24fdf91e38de41dcd15f2482279358766556be04155b35882e327b465d104b7",
+  "raw_bytes": 695501426,
+  "position": 2,
+  "selection": {
+    "dataset": "Open Bandit Dataset",
+    "campaign": "all",
+    "logging_policy": "random",
+    "position": 2,
+    "selected_arms": [
+      71,
+      74,
+      16,
+      76,
+      53,
+      37,
+      47,
+      60
+    ],
+    "selection_notebook": "data/scripts.ipynb",
+    "minimum_impressions": 1000,
+    "minimum_clicks": 5,
+    "quantiles": [
+      0.0,
+      0.142857,
+      0.285714,
+      0.428571,
+      0.571429,
+      0.714286,
+      0.857143,
+      1.0
+    ],
+    "reference_counts": [
+      [
+        71,
+        6145,
+        5
+      ],
+      [
+        74,
+        5509,
+        7
+      ],
+      [
+        16,
+        5886,
+        13
+      ],
+      [
+        76,
+        5308,
+        15
+      ],
+      [
+        53,
+        5660,
+        21
+      ],
+      [
+        37,
+        5506,
+        25
+      ],
+      [
+        47,
+        5825,
+        32
+      ],
+      [
+        60,
+        5666,
+        58
+      ]
+    ],
+    "reference_ctrs": [
+      0.00081367,
+      0.00127065,
+      0.00220863,
+      0.00282592,
+      0.00371025,
+      0.0045405,
+      0.00549356,
+      0.0102365
+    ],
+    "ctr_rounding_tolerance": 5e-09
+  },
+  "selection_validated": true,
+  "selected_impressions": 45505,
+  "selected_clicks": 176,
+  "arm_ids": [
+    71,
+    74,
+    16,
+    76,
+    53,
+    37,
+    47,
+    60
+  ],
+  "probabilities": [
+    0.0008136696501220504,
+    0.0012706480304955528,
+    0.0022086306489976213,
+    0.002825923134890731,
+    0.0037102473498233216,
+    0.004540501271340356,
+    0.005493562231759657,
+    0.010236498411577833
+  ],
+  "best_arm": 60,
+  "best_arm_gap": 0.004742936179818176,
+  "environment_type": "stationary real-data-calibrated Bernoulli simulation",
+  "post_selection_adjustment": false
+}

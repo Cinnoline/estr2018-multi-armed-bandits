@@ -1,111 +1,89 @@
 # Multi-Armed Bandits: Exploration, Exploitation, and Regret
 
-A reproducible research-style project for **ESTR2018: Probability for Engineers**. Five algorithms and six controlled experiments connect Bernoulli estimation, Hoeffding confidence bounds, Beta posterior updating, and regret.
+**ESTR2018: Probability for Engineers, The Chinese University of Hong Kong.**
 
-**Before submission:** fill in the team names and student IDs in the report and notebook. The original proposal and preliminary notebook at the repository root are preserved.
+We investigate exploration, probability estimation, confidence bounds, posterior updating, and pseudo-regret in a **real-data-calibrated stationary Bernoulli simulation**. This stage delivers implemented experiments, a guided notebook, and a five-slide preliminary LaTeX presentation for **December 2, 2026**: 4.5 minutes plus 30 seconds Q&A. Final reports and report-specific layouts are deferred.
 
-## Research story
+## Dataset and environment
 
-We ask how uncertainty representations affect exploration over time, how reward gaps and extra alternatives change difficulty, and what concentration explains about confidence exploration.
+`data/all.csv` is the user-provided Open Bandit Dataset file, declared campaign `all` / logging policy `random`. The preserved [selection notebook](data/scripts.ipynb) explicitly chooses raw **position 2**, although position 1 has the highest overall CTR. We retain that choice.
 
-The main experiment uses means (0.6, 0.5, 0.4, 0.3), 30,000 decisions, and 512 independent replications. Mean pseudo-regrets are **49.10 for Thompson Sampling**, **263.33 for UCB1**, and **480.44 for fixed epsilon 0.10**. Decreasing epsilon with c=10 yields 116.18 but much greater across-run variability. These are instance-specific findings, not universal rankings. Fixed epsilon beats UCB1 at 500 rounds, but the ranking reverses by 30,000. Small gaps impair identification without imposing monotone regret, because a wrong choice also becomes cheaper.
+Fixed item IDs: **[71,74,16,76,53,37,47,60]**. Preprocessing reproduces **45,505 impressions and 176 clicks** across these items. Item 60 has fitted CTR 58/5666, approximately **1.02365%**, and a runner-up gap of approximately **0.00474294 probability units** (0.474294 percentage points). [selected_arms.csv](data/processed/selected_arms.csv) contains exact counts, CTRs, Wilson intervals, gaps, and ranks. [environment.json](data/processed/environment.json) is the single source of experimental probabilities and provenance.
 
-![Algorithm comparison](figures/final/main_regret.png)
+![Historical CTRs](results/figures/dataset/ctr_wilson.png)
 
-## Deliverables
+Every simulated pull generates fresh Bernoulli(fitted CTR) feedback. This equals independent sampling **with replacement** from binary historical outcomes; horizons are not limited by historical impressions. It is not historical replay, deployment, or an off-policy-value estimate. No context or propensity weighting enters the fitted reward model. The CSV has no policy/campaign column: uniform 0.0125 propensities and reference count matches corroborate, but do not prove, its declared origin. See [sources](docs/sources.md) and [OBD documentation](https://research.zozo.com/data.html). Raw data remain preserved locally and are ignored by Git for size.
 
-- [Guided, executed notebook](notebooks/experiments.ipynb)
-- [Full research report](report/report.md)
-- [Four-page academic report](report/report.pdf) and [LaTeX source](report/report.tex)
-- [Six-slide editable presentation](presentation/bandits_presentation.pptx), [slide PDF](presentation/bandits_presentation.pdf), and [five-minute speaker script](presentation/script.md)
-- [Processed experiment summaries](results/final/summary.csv) and [complete compact records](results/final/experiments.json)
-- [Research design](docs/research_plan.md), [source provenance](docs/sources.md), and [verification record](docs/verification.md)
+## Install and reproduce
 
-## Installation
-
-Use Python 3.10 or later in a virtual environment. The recorded final experiments ran on Python 3.14.6. To reproduce the exact dependency versions, see [requirements-tested.txt](requirements-tested.txt); the flexible requirements below are more convenient on older Python installations. Random draws and last-bit numerical results can differ across versions.
+Use Python >=3.10. Actual execution versions are in [requirements-tested.txt](requirements-tested.txt). Different library versions can change exact random draws.
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 python -m pip install -e .
-```
-
-No external dataset, API, credentials, GPU, or network access is needed to run the installed project.
-
-## Reproduce the experiments
-
-Run these commands from the repository root:
-
-```bash
+python data/preprocessing/preprocess_obd.py --input data/all.csv --output data/processed
 python -m unittest discover -s tests -v
 python experiments/run_experiments.py --profile quick
 python experiments/make_figures.py --profile quick
-python experiments/run_experiments.py --profile final
-python experiments/make_figures.py --profile final
-python experiments/verify_results.py
+python experiments/run_experiments.py --profile full
+python experiments/make_figures.py --profile full
+python experiments/verify_results.py --profile full --replay
 ```
 
-Quick mode uses 48 replications and short horizons; its output goes to `results/quick/` and `figures/quick/`, separately from final results. Final mode executes 52 policy/configuration combinations with 512 replications, plus 100,000 concentration trials at each fixed sample size. The saved run took approximately 55 seconds on the generation host; other machines may be slower. No full per-round reward arrays are saved.
+Preprocessing loads only item, position, click, timestamp, and propensity columns in chunks. It exports position/item/selected daily summaries, reconstructs the notebook's thresholds and quantile selection, validates fixed IDs and checkpoint counts, and hashes the raw input. It raises an error on a mismatch instead of silently changing arms. Input/output paths, `--selection`, and `--chunksize` are configurable.
 
-The [JSON configuration](configs/experiments.json) stores horizons, replications, parameter grids, and master seed **20182760**. Seeds are SHA-256-derived from stable experiment/policy identifiers, so loop ordering does not change results. Separate generators govern reward and policy randomness. Algorithms use independent streams, not paired common random numbers. The horizon experiment reads prefixes of the main paths, whose checkpoints are correlated.
+[selection.json](configs/selection.json) fixes the selection; [experiments.json](configs/experiments.json) sets budgets and master seed **20182760**. SHA-256-derived seeds are stable by experiment/policy name. Reward and policy generators are separate; algorithms use independent streams, not a paired design. Time checkpoints within each trajectory are correlated.
 
-## Notebook
+Quick mode: 24 runs, 3,000 decisions. The separately labeled E1 pilot: 64 runs, 300,000 decisions. Full E1-E3: **500 independent runs, 100,000 decisions**. Nested E4: 20 outer vectors, 50 inner runs/vector/policy, 50,000 decisions. Commands for individual studies:
+
+```bash
+python experiments/run_experiments.py --profile full --experiments E1 E2
+python experiments/gap_sensitivity.py --profile full
+python experiments/uncertainty_analysis.py --profile full
+```
+
+## Research questions and executed experiments
+
+- **RQ1 / E1:** Random, fixed epsilon 0.10, canonical UCB1, and Beta(1,1) Thompson Sampling. Decreasing epsilon c=100 is secondary. Track regret, observed reward, optimal choices, allocations, and horizon checkpoints.
+- **RQ2 / E2:** epsilon={0,0.01,0.03,0.10,0.20}; secondary min(1,cK/t) for c={10,100,1000}. This is fixed-environment sensitivity, not general hyperparameter optimization.
+- **RQ3 / E3:** actual item pairs [60,47], [60,37], [60,71], with unmodified empirical CTRs. Smaller gaps affect both error rates and error costs; changing competitors also changes variance.
+- **RQ3 / E4:** Wilson CTR intervals, relative standard errors, a 20,000-draw binary bootstrap diagnostic, and an explicit nested bootstrap/policy comparison. Conditional inner Monte Carlo uncertainty is kept separate from outer historical resampling. This does not correct original arm selection.
+
+Full E1-E4 have executed. [Research plan](docs/research_plan.md) explains pilot/scope decisions; [probability notes](docs/mathematics.md) give the mathematical foundations. No synthetic experimental instances, replay, contextual models, or number-of-arms study are included.
+
+![Main experiment](results/figures/full/main_regret.png)
+
+E1 mean pseudo-regret at 100,000 decisions: **634.98 Random**, **123.65 fixed epsilon 0.10**, **593.12 UCB1**, **67.62 Thompson Sampling**. Secondary decreasing c=100 gives **75.62**, with much greater variability. These are conditional-on-fitted-vector findings. UCB1 bonuses remain large relative to these CTR gaps; greedy or rapidly decreasing exploration can preserve wrong early rankings. There is no universal ranking or asymptotic proof from these curves.
+
+## Metrics and outputs
+
+Pseudo-regret sums differences in fitted probabilities, not realized reward noise. Its time-sum/count identity is checked. Cumulative optimal fraction, disjoint-window optimal probability, and optimal fraction in the final 10% are distinct metrics. All policies initially sample each arm once in random order, an explicit experimental convention; empirical ties break uniformly.
+
+Intervals are pointwise approximate 95% Student-t intervals for mean performance across independent simulations, not simultaneous bands, historical CTR uncertainty, or UCB's internal bounds. Quantiles/standard deviations describe skewed results. E4 uses outer environments as outer uncertainty units, with conditional inner standard errors retained separately.
+
+- `data/processed/`: descriptive CSVs and environment metadata.
+- `src/mab_project/`: reusable preprocessing, environment, policies, metrics, statistics, simulation, plotting.
+- `experiments/`: configurable terminal runners and artifact helpers.
+- `results/data/{quick,pilot,full}/`: E1-E4 JSONs, E1-E3 final CSV summaries, E4 bootstrap CSV.
+- `results/figures/dataset/` and `results/figures/full/`: shared experimental PDF/PNG/SVG figures.
+- `notebooks/experiments.ipynb`: guided, reproducible notebook with the same modules/results.
+
+## Notebook and preliminary talk
 
 ```bash
 jupyter lab notebooks/experiments.ipynb
-```
-
-Run all cells in order. The default reads included final results and recomputes small validation examples. Set `RECOMPUTE=True` in the first code cell to rerun the chosen `PROFILE`. The notebook displays all core figures and numerical summaries with mathematical explanations. It has also been executed from a fresh Jupyter kernel. A command-line re-execution helper is available:
-
-```bash
 python experiments/execute_notebook.py
+python experiments/prepare_presentation.py --profile full
+cd presentation
+latexmk -pdf -interaction=nonstopmode -halt-on-error presentation.tex
 ```
 
-This helper uses `jupyter_client` and an installed `python3` kernel, both supplied by the notebook dependencies. If a custom environment needs a kernel, register it with `python -m ipykernel install --user --name python3`.
+The notebook loads saved full outputs and computes small fresh checks by default; set `RECOMPUTE=True` to rerun. The helper executes a fresh `python3` Jupyter kernel. The supplied template retains five frames, a 16:9 canvas, 12pt type, navy/teal colors, margins, and footer. [Original template](docs/resources/presentation_template.tex), [populated source](presentation/presentation.tex), [compiled PDF](presentation/presentation.pdf), and [timed script](presentation/script.md) are provided. Fill in the team-name placeholders.
 
-## Experiments and metrics
+## Limitations and cleanup
 
-The main policies are Random, fixed epsilon 0.10, decreasing epsilon min(1,10K/t), canonical UCB1, and Beta(1,1) Thompson Sampling. All receive one observation per arm in random initial order, and empirical ties break uniformly. Only UCB1 requires this initialization; applying it consistently makes the protocol explicit.
+Historical CTRs have only 5-58 observed clicks per arm. Marginal Wilson intervals assume independent binary data and do not account for temporal/user dependence or selection using all observations. Stationarity is a simulation assumption. Bootstrap sensitivity conditions on the fixed eight arms. Read [verification](docs/verification.md) for checks and scope.
 
-1. **Main comparison:** regret, observed average reward, window-averaged optimal-action probability, and arm allocation.
-2. **Gap:** symmetric two-arm means 0.5 +/- gap/2 for gaps 0.02, 0.05, 0.10, 0.20. Center and within-instance variance symmetry are controlled.
-3. **Parameters:** fixed epsilon 0.01, 0.03, 0.10, 0.30 and decreasing coefficients 1,10,50.
-4. **Horizon:** checkpoints from 100 to 30,000 rounds, reusing the main trajectories.
-5. **Concentration:** fixed-size i.i.d. Bernoulli samples; empirical versus exact binomial tails and Hoeffding.
-6. **Arms:** K=2,4,8,16, with one mean 0.6 and all others 0.5. Individual inferior gaps remain fixed.
-
-Pseudo-regret sums differences in **true means**, not random realized rewards. It is random through action choices. Student-t intervals are pointwise approximate 95% Monte Carlo intervals for mean performance across independent replications. They are different from UCB confidence bonuses. Exact fixed-sample binomial tails provide a second check on the Hoeffding experiment; Wilson intervals handle zero Monte Carlo counts.
-
-## Repository layout
-
-```text
-configs/                    Experiment settings
-src/mab_project/            Environment, policies, metrics, simulator, figures
-experiments/                Terminal runners, notebook authoring/execution, verification
-tests/                      Analytic and deterministic correctness checks
-notebooks/experiments.ipynb  Guided scientific notebook with executed outputs
-results/final/              Compact checkpoint and final-run records; CSV summaries
-figures/final/              PDF, SVG, and PNG scientific figures
-report/                     Full Markdown report and four-page LaTeX/PDF report
-presentation/               Editable slides, PDF, script, authoring source
-docs/                       Research plan, provenance, verification
-```
-
-## Reports and slides
-
-With TeX Live installed, rebuild the report using:
-
-```bash
-cd report
-latexmk -pdf -interaction=nonstopmode -halt-on-error report.tex
-```
-
-The complete report is four A4 pages including references, with 11-point body text and one-inch margins. The full Markdown report and notebook retain all six investigations. Slides contain six pages and editable native charts. The script targets five minutes and should be rehearsed. The slide authoring source requires the Codex bundled `@oai/artifact-tool` runtime; editing the provided PPTX in PowerPoint or LibreOffice does not require that runtime. The compiled PDF is portable. Names and SIDs are intentionally not invented.
-
-## Limitations and attribution
-
-Results concern a finite set of independent stationary Bernoulli environments and a single Thompson prior. Finite curves do not prove asymptotic growth rates. The decreasing policy's rare poor runs create skewness, so mean intervals need caution. Parameter sweeps are exploratory, not held-out optimization. See the report for detailed limitations.
-
-The project follows Sutton and Barto (2018), Lattimore and Szepesvari (2020), Auer et al. (2002), Bubeck and Cesa-Bianchi (2012), and Russo et al. (2018). Full references and links appear in [the report](report/report.md#references) and [BibTeX](report/references.bib). The repository records assistance with code, statistical exposition, and document preparation; the student authors should review the mathematics, rehearse the explanation, and comply with course disclosure rules before submission. No publisher figures or substantial copyrighted text are reproduced.
+Obsolete synthetic modules, experiments, notebooks, figures, results, reports, and archives were moved recoverably into `.archive/2026-11-15-legacy/`; see [audit](docs/audit.md). Original data, selection notebook, proposal, and template were preserved. Existing user Git changes were not reset. No final assessment report or full Markdown report is generated in this stage. Replay and arm-count extensions are intentionally omitted.
