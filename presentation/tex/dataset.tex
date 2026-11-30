@@ -1,0 +1,23 @@
+\begin{frame}{Real-world-calibrated Bernoulli bandit}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{0.59\textwidth}
+      \includegraphics[width=\linewidth]{figures/eight_arm_ctr.pdf}
+    \end{column}
+    \begin{column}{0.37\textwidth}
+      \textbf{Open Bandit Dataset}\\
+      \smallskip
+      Campaign \texttt{all}\\
+      Random logging policy\\
+      Position 2
+      \par\medskip
+      Eight selected items become eight Bernoulli arms.
+      \par\medskip
+      Item 60 has the highest \emph{fitted} CTR: \highestFittedCTR\%.
+    \end{column}
+  \end{columns}
+  \medskip
+  {\small Historical click observations estimate the reward distributions used
+  in our simulation.}
+  \par\smallskip
+  {\footnotesize Black intervals: marginal 95\% Wilson intervals for historical CTR estimates.}
+\end{frame}

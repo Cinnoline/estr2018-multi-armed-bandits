@@ -2,7 +2,7 @@
 
 **ESTR2018: Probability for Engineers, The Chinese University of Hong Kong.**
 
-We investigate exploration, probability estimation, confidence bounds, posterior updating, and pseudo-regret in a **real-data-calibrated stationary Bernoulli simulation**. This stage delivers implemented experiments, a guided notebook, and a five-slide preliminary LaTeX presentation for **December 2, 2026**: 4.5 minutes plus 30 seconds Q&A. Final reports and report-specific layouts are deferred.
+We investigate exploration, probability estimation, confidence bounds, posterior updating, and pseudo-regret in a **real-data-calibrated stationary Bernoulli simulation**. This stage delivers implemented experiments, a guided notebook, and the selected six-page LaTeX presentation for **December 2, 2026**, designed for a 4.5-minute talk budget. Final reports and report-specific layouts are deferred.
 
 ## Dataset and environment
 
@@ -69,6 +69,8 @@ Intervals are pointwise approximate 95% Student-t intervals for mean performance
 - `results/data/{quick,pilot,full}/`: E1-E4 JSONs, E1-E3 final CSV summaries, E4 bootstrap CSV.
 - `results/figures/dataset/` and `results/figures/full/`: shared experimental PDF/PNG/SVG figures.
 - `notebooks/experiments.ipynb`: guided, reproducible notebook with the same modules/results.
+- `proposal/`: original proposal source and submitted PDF, with LaTeX scratch files in `build/`.
+- `presentation/`: selected six-page deck, speaker notes, and script; source sections in `tex/`, figures in `figures/`, and LaTeX scratch files in `build/`.
 
 ## Notebook and preliminary talk
 
@@ -76,11 +78,14 @@ Intervals are pointwise approximate 95% Student-t intervals for mean performance
 jupyter lab notebooks/experiments.ipynb
 python experiments/execute_notebook.py
 python experiments/prepare_presentation.py --profile full
-cd presentation
-latexmk -pdf -interaction=nonstopmode -halt-on-error presentation.tex
+latexmk -cd -pdf -outdir=build -interaction=nonstopmode -halt-on-error presentation/main.tex
+mv presentation/build/main.pdf presentation/main.pdf
+python experiments/verify_presentations.py
 ```
 
-The notebook loads saved full outputs and computes small fresh checks by default; set `RECOMPUTE=True` to rerun. The helper executes a fresh `python3` Jupyter kernel. The supplied template retains five frames, a 16:9 canvas, 12pt type, navy/teal colors, margins, and footer. [Original template](docs/resources/presentation_template.tex), [populated source](presentation/presentation.tex), [compiled PDF](presentation/presentation.pdf), and [timed script](presentation/script.md) are provided. Fill in the team-name placeholders.
+The notebook loads saved full outputs and computes small fresh checks by default; set `RECOMPUTE=True` to rerun. The helper executes a fresh `python3` Jupyter kernel. The [original proposal PDF](proposal/proposal.pdf) and [proposal source](proposal/proposal.tex) are kept together. The [course template](docs/resources/presentation_template.tex) remains available as a reference.
+
+The [six-page presentation](presentation/main.pdf), [LaTeX entry point](presentation/main.tex), [speaker notes](presentation/speaker_notes.md), and [spoken script with Q&A](presentation/script.md) use the saved E1/E2 results. The template's 16:9 layout, 12pt base type, navy/teal colors, margins, and footer are retained. The asset-preparation command accepts only `full` and writes generated tables and settings into `presentation/tex/`. Fill in the team-name placeholders in `presentation/tex/style.tex`. The presentation checker prints its findings without creating a verification JSON file.
 
 ## Limitations and cleanup
 

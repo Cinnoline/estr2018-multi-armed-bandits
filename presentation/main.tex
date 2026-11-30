@@ -1,0 +1,14 @@
+% Compile from this directory: latexmk -pdf -outdir=build main.tex
+% Then move build/main.pdf to main.pdf; auxiliary files stay in build/.
+\documentclass[aspectratio=169,12pt]{beamer}
+\input{tex/style.tex}
+\begin{document}
+\begin{frame}
+  \titlepage
+\end{frame}
+\input{tex/introduction.tex}
+\input{tex/dataset.tex}
+\input{tex/methodology.tex}
+\input{tex/main_results.tex}
+\input{tex/conclusion.tex}
+\end{document}

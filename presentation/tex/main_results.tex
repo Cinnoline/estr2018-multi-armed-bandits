@@ -1,0 +1,18 @@
+\begin{frame}{Numerical results}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{0.59\textwidth}
+      \includegraphics[width=\linewidth]{figures/main_regret.pdf}
+    \end{column}
+    \begin{column}{0.37\textwidth}
+      \textbf{At \experimentHorizon{} rounds}
+      \par\smallskip
+      \input{tex/results_table.tex}
+      \par\medskip
+      UCB1's wide upper bounds make weaker arms look competitive,
+      so it keeps exploring at this horizon.
+    \end{column}
+  \end{columns}
+  \medskip
+  {\footnotesize Shading: pointwise 95\% confidence intervals for mean regret
+  (\experimentRuns{} independent runs).}
+\end{frame}

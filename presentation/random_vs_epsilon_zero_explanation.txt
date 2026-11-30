@@ -1,0 +1,108 @@
+WHY RANDOM HAS ABOUT 635 PSEUDO-REGRET, WHILE EPSILON = 0 HAS ABOUT 415
+
+Yes: these are different policies, evaluated with the SAME pseudo-regret
+definition. The two slides are consistent.
+
+1. RANDOM SELECTION IS NOT EPSILON-GREEDY WITH EPSILON = 0
+
+The Random baseline chooses uniformly among the eight arms throughout the
+experiment. It does not use previous rewards to improve its choices.
+
+Epsilon-greedy has two branches after initialization:
+  - With probability epsilon, choose an arm uniformly at random (explore).
+  - With probability 1 - epsilon, choose the arm with the highest observed
+    sample mean, breaking ties randomly (exploit).
+
+Therefore:
+  epsilon = 0 means pure greedy: always use the current estimated best arm.
+  epsilon = 1 means uniform random selection after initialization.
+
+So the Random curve corresponds to the behavior of epsilon = 1, NOT epsilon
+= 0. Both implementations first pull each arm once, in a random order.
+Random tie-breaking can still occur under epsilon = 0; it does not turn the
+policy into uniform random selection throughout the experiment.
+
+2. WHY IS RANDOM'S CUMULATIVE PSEUDO-REGRET GREATER THAN 600?
+
+For the fitted environment:
+  Best arm probability, p* = 0.0102364984 (about 1.02365%).
+  Average of the eight probabilities = 0.0038874601 (about 0.38875%).
+
+Uniform random selection therefore loses, on average,
+  0.0102364984 - 0.0038874601 = 0.0063490383
+units of expected reward per round compared with the best arm.
+
+Over 100,000 rounds:
+  E[R_T for Random]
+    = 100,000 * (p* - average arm probability)
+    = 634.9038320.
+
+The initialization that pulls every arm once has the same average gap, so
+this expectation also accounts for those first eight rounds.
+
+The executed E1 experiment gives a sample mean of 634.9787428 across 500
+runs, displayed as 635.0. It is close to the analytical expectation.
+
+An equivalent interpretation is that always selecting the best fitted arm
+would yield about 1,023.65 expected clicks, whereas uniform random selection
+would yield about 388.75. Their expected difference is about 634.90 clicks.
+This is a cumulative opportunity cost, not a percentage or the observed
+number of non-clicks. A small loss per round can accumulate to more than
+600 over 100,000 rounds.
+
+3. WHY CAN EPSILON = 0 HAVE LOWER MEAN REGRET, AROUND 415?
+
+Pure greedy uses the rewards it has observed. It can spend much more time
+on higher-reward arms than uniform random selection does, even though it
+does not deliberately explore after initialization.
+
+The saved E2 experiment gives mean final pseudo-regret 414.6180925,
+displayed by the bar just above 400. Across those runs, the best fitted arm
+receives about 34.94% of all pulls. In the Random experiment, it receives
+about 12.49%, close to the uniform probability 1/8 = 12.5%.
+
+However, greedy learning is unreliable. A lucky early click can give an arm
+a positive sample mean while other arms still have zero means. Greedy then
+keeps selecting that arm. If it is suboptimal, the learner may never gather
+the evidence needed to discover the better arm. If it is optimal, the same
+behavior works well. Higher-probability arms are more likely to produce
+early clicks, so this process can improve average performance over Random
+without reliably identifying the optimal arm.
+
+This explains why epsilon = 0 can outperform Random on average here, yet
+still perform much worse than a suitable nonzero exploration probability.
+Its final-regret standard deviation across runs is about 325.67, reflecting
+very different outcomes when greedy commits to different arms. This SD is
+not the confidence-interval half-width drawn on the slide.
+
+The conclusion "too little exploration can preserve an early mistake" does
+NOT mean "zero exploration must be worse than uniform random selection."
+It means that insufficient information gathering can prevent correction of
+a misleading early estimate. In the same E2 sensitivity experiment,
+epsilon = 0.10 has mean regret about 123.28, compared with 414.62 at zero.
+
+4. WHAT IS THE SAME BETWEEN THE SLIDES?
+
+Both use:
+  - The same eight fitted Bernoulli reward probabilities.
+  - 100,000 decisions per run and 500 independent runs per setting.
+  - Cumulative pseudo-regret R_T = sum_t (p* - p_(chosen arm at t)).
+
+The main comparison uses E1 records, while the epsilon-sensitivity chart
+uses E2 records with separate random seeds. Their policy definitions,
+rather than different regret definitions, explain the large difference.
+
+SHORT ANSWER FOR PRESENTATION Q&A
+
+"Epsilon is the probability of random exploration. Setting it to zero makes
+the algorithm greedy, not random: it chooses the arm with the highest
+current reward estimate. The Random baseline never learns and keeps
+choosing every arm equally often, giving expected cumulative pseudo-regret
+about 635. Pure greedy uses feedback and performs better on average here,
+at about 415, but can get stuck on a misleading early estimate. Uniform
+random behavior corresponds to epsilon equal to one."
+
+Sources checked: results/data/full/E1.json, results/data/full/E2.json,
+data/processed/environment.json, src/mab_project/algorithms.py, and
+src/mab_project/metrics.py. No existing project file was modified and no
+experiment was rerun to prepare this explanation.

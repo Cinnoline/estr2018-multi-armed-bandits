@@ -1,0 +1,21 @@
+\begin{frame}{Exploration sensitivity and conclusion}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{0.59\textwidth}
+      \includegraphics[width=\linewidth]{figures/epsilon_sensitivity.pdf}
+    \end{column}
+    \begin{column}{0.37\textwidth}
+      \textbf{Too little exploration:} a lucky early click can lock in a weak choice.
+      \par\medskip
+      \textbf{Too much exploration:} random pulls keep sacrificing expected reward.
+      \par\medskip
+      $\epsilon=0.10$ gives the lowest mean among the tested values here.
+    \end{column}
+  \end{columns}
+  \medskip
+  {\footnotesize Error bars: 95\% confidence intervals for mean regret
+  (\experimentRuns{} independent runs).}
+  \par\smallskip
+  {\small Results are conditional on the fixed fitted CTRs.}
+  \par\smallskip
+  {\small \textbf{Follow-up:} reward-gap sensitivity and uncertainty in empirical CTR estimates.}
+\end{frame}

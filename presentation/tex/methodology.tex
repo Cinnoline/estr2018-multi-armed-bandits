@@ -1,0 +1,17 @@
+\begin{frame}{Methodology}
+  \setlength{\abovedisplayskip}{5pt}
+  \setlength{\belowdisplayskip}{5pt}
+  Fresh Bernoulli draws from fixed empirical CTRs:
+  \[
+    X_t\mid A_t=i\sim\operatorname{Bernoulli}(\widehat p_i).
+  \]
+  Each round: choose an arm, draw a fresh 0/1 reward, update the policy.
+  \par\medskip
+  \input{tex/algorithms.tex}
+  \par\medskip
+  \textbf{Evaluation:} \experimentRuns{} independent runs, \experimentHorizon{} rounds each.
+  \[
+    R_T=\sum_{t=1}^{T}\bigl(\widehat p^*-\widehat p_{A_t}\bigr).
+  \]
+  {\small Pseudo-regret sums expected reward gaps, using the fixed fitted CTRs.}
+\end{frame}
