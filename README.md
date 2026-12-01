@@ -80,12 +80,15 @@ python experiments/execute_notebook.py
 python experiments/prepare_presentation.py --profile full
 latexmk -cd -pdf -outdir=build -interaction=nonstopmode -halt-on-error presentation/main.tex
 mv presentation/build/main.pdf presentation/main.pdf
-python experiments/verify_presentations.py
 ```
 
 The notebook loads saved full outputs and computes small fresh checks by default; set `RECOMPUTE=True` to rerun. The helper executes a fresh `python3` Jupyter kernel. The [original proposal PDF](proposal/proposal.pdf) and [proposal source](proposal/proposal.tex) are kept together. The [course template](docs/resources/presentation_template.tex) remains available as a reference.
 
-The [six-page presentation](presentation/main.pdf), [LaTeX entry point](presentation/main.tex), [speaker notes](presentation/speaker_notes.md), and [spoken script with Q&A](presentation/script.md) use the saved E1/E2 results. The template's 16:9 layout, 12pt base type, navy/teal colors, margins, and footer are retained. The asset-preparation command accepts only `full` and writes generated tables and settings into `presentation/tex/`. Fill in the team-name placeholders in `presentation/tex/style.tex`. The presentation checker prints its findings without creating a verification JSON file.
+The [six-page presentation](presentation/main.pdf) and [LaTeX entry point](presentation/main.tex) use the saved E1/E2 results. The template's 16:9 layout, 12pt base type, navy/teal colors, margins, and footer are retained. The asset-preparation command accepts only `full` and writes generated tables and settings into `presentation/tex/`. Fill in the team-name placeholders in `presentation/tex/style.tex` when editing the slides is authorized.
+
+The revised December 1 preparation provides the [complete 4:50 oral script](presentation/script.md), [annotated speaker notes](presentation/speaker_notes.md), [slide-by-slide instructions](presentation/presentation_instructions.md), [concurrent partner blackboard plan](presentation/blackboard_plan.md), and [mathematical Q&A](presentation/mathematical_qa.md). Presenter A covers pages 1–4 and B covers pages 5–6. The non-speaking partner writes while the explanation continues; handwriting is not an added silent block. The talk follows the displayed 500-run, 100,000-round results. No experiment is rerun. [Scientific verification](docs/presentation_verification.md) records the checks. Older [additional results](docs/additional_experiment_results.md) remain separate report material, outside the main speech. The finalized PDF, LaTeX, figures, code, and saved results remain unchanged.
+
+`experiments/verify_presentations.py` remains unchanged and has an old short-talk timing threshold. Both current script files again contain matching complete spoken passages, but that helper does not validate the requested 4:50 two-presenter schedule. Use the scientific verification record and rehearse both partners together. Updating the Python timing rule is deferred under the Markdown-only restriction.
 
 ## Limitations and cleanup
 

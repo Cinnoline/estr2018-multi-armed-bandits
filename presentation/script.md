@@ -1,170 +1,112 @@
-# Six-slide presentation script
+# Complete oral script — 4:50, two presenters, 100,000-round slides
 
-December 2, 2026. Target **4:20**, maximum **4:30**. The timed talk contains **396 spoken words**. Q&A is separate from the timed talk. Timing is estimated and needs an aloud rehearsal.
+Presentation date: December 2, 2026. This revision follows the finalized six pages of `main.pdf` and the displayed **500 independent runs of 100,000 rounds**. The slides, algorithms, data, configurations, and executed results are unchanged. No experiment was rerun for this revision.
 
-Read only the marked slide passages during the talk. Use the Q&A reference below to answer selected questions after the presentation.
+**Oral target: 4:50 (290 seconds).** One partner speaks while the other writes; writing is **concurrent**, not an added silent block. The marked speech contains **547 words**. At 120 words/minute, the words alone take about 273.5 seconds, leaving about 16.5 seconds for pointing, slide changes, and the handover. Mathematical numbers need deliberate delivery, so these are planning estimates, not measured timings or a guarantee. Rehearse together with the actual slides.
 
-## Slide 1 - Title
+**Roles:** A presents pages 1–4 (0:00–2:35); B presents pages 5–6 (2:35–4:50). The other presenter writes. Keep one person addressing the audience. If writing is delayed, omit an optional label rather than stop the speech.
 
-**0:00-0:10 (10 seconds).**
+| Page | Speaker | Oral slot | Cumulative end | Partner activity |
+|---|---|---:|---:|---|
+| 1 | A | 10s | 0:10 | B prepares equations |
+| 2 | A | 35s | 0:45 | B prepares equations |
+| 3 | A | 35s | 1:20 | B prepares equations |
+| 4 | A | 75s | 2:35 | B prepares equations |
+| 5 | B | 90s | 4:05 | A supports / annotates |
+| 6 | B | 45s | 4:50 | A supports / annotates |
 
-<!-- spoken:start -->
-Our project studies how a learner balances exploration and exploitation when rewards are uncertain, using multi-armed bandits.
-<!-- spoken:end -->
+Only passages between the spoken markers belong to the timed speech. Delivery cues and the Q&A below are preparation material. Detailed calculations are in [the UCB1 illustration](ucb1_exploration_bonus_illustration.txt).
 
-## Slide 2 - Introduction
+## Slide 1 — Title
 
-**0:10-0:45 (35 seconds).**
-
-<!-- spoken:start -->
-In a stochastic bandit, each arm has an unknown reward distribution. We observe only the chosen arm's reward. Exploitation selects the arm with the highest estimated expected reward from observations so far. Exploration gathers information that might change that ranking. We study how these choices affect cumulative regret, using probability theory and a simulation calibrated from click data.
-<!-- spoken:end -->
-
-## Slide 3 - Real-world-calibrated Bernoulli bandit
-
-**0:45-1:25 (40 seconds).**
+**Speaker A; oral time 0:00–0:10 (10 seconds).**
+**Purpose:** Introduce the exploration–exploitation question.
 
 <!-- spoken:start -->
-The eight arms correspond to eight selected items in the Open Bandit Dataset. Each bar is historical clicks divided by impressions, using campaign all, random logging, and position two. Item sixty has the highest fitted CTR, about one percent. The black Wilson intervals describe uncertainty in the historical estimates under binomial sampling assumptions. We fix these estimates as the simulator's reward probabilities. They do not establish a certain real-world ranking.
+Our project studies how exploration and exploitation affect learning and regret in stochastic multi-armed bandits.
 <!-- spoken:end -->
 
-## Slide 4 - Methodology
+**Point / transition:** Face the audience. Do not read the institution or date. Move directly to the general bandit definition.
 
-**1:25-2:30 (65 seconds).**
+**Partner writing, concurrent:** B stands ready; no title writing.
+
+## Slide 2 — Introduction
+
+**Speaker A; oral time 0:10–0:45 (35 seconds).**
+**Purpose:** Define stochastic MAB and exploitation before introducing the application.
 
 <!-- spoken:start -->
-The selected arms have forty-five thousand five hundred and five historical impressions. We use them to estimate probabilities. Each round then chooses an arm, generates a fresh Bernoulli reward, and updates the learner. No historical row is consumed, allowing one hundred thousand rounds in each of five hundred independent runs. We compare random selection, epsilon-greedy, Hoeffding-based UCB1, and Thompson Sampling from Beta posteriors. The rewards remain Bernoulli. Pseudo-regret sums expected-reward gaps relative to the best fitted arm, rather than differences between realized clicks.
+Each arm in a stochastic bandit has a fixed unknown reward distribution. We choose an arm and observe only its reward. Exploration gathers information; exploitation chooses the highest current expected-reward estimate. In our application, the learner is a recommendation platform and arms are products. A click gives reward one and no click zero. We investigate how exploration strategies affect cumulative regret.
 <!-- spoken:end -->
 
-## Slide 5 - Numerical results
+**Point / transition:** Point once at the partial-feedback definition. Exploitation uses the learner’s current estimate, not the true or fitted best arm. Keep the recommendation-platform example brief.
 
-**2:30-3:35 (65 seconds).**
+**Partner writing, concurrent:** B leaves the board clear. Do not introduce equations before defining the problem.
+
+## Slide 3 — Real-world-calibrated Bernoulli bandit
+
+**Speaker A; oral time 0:45–1:20 (35 seconds).**
+**Purpose:** Connect historical CTR estimates to the fixed, hidden simulator probabilities.
 
 <!-- spoken:start -->
-Lower regret is better. Final means are about six hundred thirty-five for random, one hundred twenty-four for epsilon-greedy, five hundred ninety-three for UCB1, and sixty-eight for Thompson Sampling. Why does UCB1 keep exploring? An arm sampled less often receives a larger confidence bonus. Our click-rate gaps are tiny, so these optimistic scores keep weaker arms competitive. UCB1 must sample them more to reduce their bonuses. Its general Hoeffding bounds do not adapt to the low Bernoulli variance. This is compatible with its logarithmic expected-regret bound. Shading shows pointwise confidence intervals for mean regret across runs. These findings apply to this fitted environment.
+Our eight arms are calibrated from ZOZO's Open Bandit Dataset on Hugging Face, using campaign all, random logging, and position two. Historical clicks divided by impressions give each fitted CTR. Even the highest rate is only about one percent, so most rewards are zero. The Wilson intervals show historical estimation uncertainty. The fitted probabilities define the simulator but remain hidden from the policies.
 <!-- spoken:end -->
 
-## Slide 6 - Exploration sensitivity and conclusion
+**Point / transition:** Point to the item IDs, the percent axis, and item 60. The fitted best rate is about 1%, not probability one. Point briefly at the Wilson intervals; they concern historical CTR estimates.
 
-**3:35-4:20 (45 seconds).**
+**Partner writing, concurrent:** B writes W1, historical clicks/impressions, on the upper right while A introduces the dataset.
+
+## Slide 4 — Methodology
+
+**Speaker A; oral time 1:20–2:35 (75 seconds).**
+**Purpose:** State the fresh reward model and the actual parameters of every compared policy.
 
 <!-- spoken:start -->
-Too little exploration can preserve an early mistake. Too much keeps sacrificing expected reward through random pulls. Point one has the lowest mean among the tested values. Black bars are ninety-five percent confidence intervals for mean regret, conditional on fitted CTRs. Separately, we assess CTR uncertainty by resampling historical clicks, refitting probabilities, and repeating simulations for each refit. Follow-up gap comparisons preferably use real-data-calibrated two-arm systems.
+Historical observations estimate probabilities; each interaction then generates a fresh Bernoulli reward. This supports one hundred thousand rounds in each of five hundred independent runs, with one initial pull per arm. Every policy receives zero or one, not a fractional CTR as its reward. Random ignores feedback. Fixed epsilon is point one: ten percent uniform exploration and ninety percent greedy selection. UCB1 uses this Hoeffding-based mean-plus-bonus rule, with coefficient two inside the square root and no tuned exploration parameter. Thompson starts with Beta one-one, a uniform prior. Each click increments its first parameter; each non-click increments its second. Its posterior is therefore Beta one plus successes, one plus failures. It samples a probability for every arm and chooses the largest; the observed reward is still Bernoulli. Pseudo-regret adds expected clicks sacrificed relative to the best fitted arm.
 <!-- spoken:end -->
 
-## Q&A reference - outside the timed talk
+**Point / transition:** Trace choose → fresh 0/1 reward → update. Point to the algorithm table, then W2 for the two Beta parameters and W3 for the fixed coefficient 2. Finish with the slide’s pseudo-regret equation. Hand over to B with “Now let’s look at the numerical results.” Allow for this in the transition budget.
 
-Use the first paragraph of an answer for a short response. The equations and implementation details are available for follow-up questions. Do not read this section as part of the 4.5-minute presentation.
+**Partner writing, concurrent:** B writes W2 (Beta prior and posterior) early and W3 (UCB1 mean plus bonus and reward support) next. Both must be ready before the algorithm explanation ends and before the handover at 2:35. Writing overlaps A’s speech.
 
-### What does exploitation mean, and do we know which arm is truly best?
+## Slide 5 — Numerical results
 
-Exploitation chooses the arm with the highest current estimate of expected reward, using observations collected so far. It uses current knowledge to earn reward. The estimate can be wrong, which is why exploration is needed. In epsilon-greedy, exploitation uses the running sample mean, with random tie-breaking.
+**Speaker B; oral time 2:35–4:05 (90 seconds).**
+**Purpose:** Explain the relative-bonus mechanism and why the other policies allocate pulls differently.
 
-The simulator and evaluator know the fixed fitted probabilities; the policies do not. The best fitted arm is the arm with the largest historical CTR in this model. This does not establish the best arm in the real population.
+<!-- spoken:start -->
+Mean final pseudo-regret is about six hundred thirty-five for Random, one hundred twenty-four for epsilon-greedy, five hundred ninety-three for UCB1, and sixty-eight for Thompson. Why the difference? UCB1's bonus depends on time and pull count, not the observed Bernoulli variance. At one hundred thousand rounds, bonuses are around point zero four, while the best-versus-second gap is about point zero zero four seven. But a large common bonus would not change the ranking. Less-sampled weaker arms get larger bonuses. In the saved data, the second-best arm's bonus advantage offsets the best arm's higher estimated mean, keeping their optimistic scores almost equal. UCB1 therefore continues sampling weaker arms extensively. Epsilon-greedy instead exploits the leading estimate ninety percent of the time, although early mistakes remain possible. Thompson uses both clicks and non-clicks to update its posterior. Repeated failures lower the posterior mean and reduce the chance of a high candidate draw, while promising arms increasingly win. The best arm receives about seventeen percent of UCB1's pulls, versus eighty percent for epsilon-greedy and ninety percent for Thompson. These finite-horizon findings do not contradict UCB1's theoretical guarantee.
+<!-- spoken:end -->
 
-### How can 45,505 historical impressions produce 100,000 rounds?
+**Point / transition:** Point to the four displayed endpoints once. Explain the square-root term in W3, then the two rows in W4. Say why the weaker arm gets the larger bonus before comparing magnitudes. Return to epsilon-greedy and Thompson; use the allocation percentages as supporting evidence, not a universal theorem.
 
-The 45,505 impressions refer to the eight selected arms at position 2, not the entire raw OBD file. They estimate eight probabilities once. A simulated round then chooses an arm, generates a new binary reward using that arm's fixed probability, and updates the policy. The simulator repeats this decision process 100,000 times. It never runs out of historical rows because it is sampling a probability model.
+**Partner writing, concurrent:** A writes W4, the two actual single-run index rows, while B gives the endpoint comparison and explains the bonus inputs. Finish before B says “In the saved data.” B points only when A has stepped aside. W4 is an unexecuted next-index diagnostic from a saved 100,000-round state, not an extra experimental round.
 
-For a chosen arm i, generate a fresh independent random number U_t from Uniform(0,1), then return X_t = 1 if U_t < p_hat_i and 0 otherwise. The implementation uses a seeded NumPy generator to make the equivalent Bernoulli draw. Only that chosen arm's reward is revealed. Policies start afresh in every replication, and 500 independent replications are run per main setting. The probabilities stay fixed within each main run. Historical click observations are not revealed to the learner as an initial training set.
+## Slide 6 — Exploration sensitivity and conclusion
 
-For binary data, sampling from Bernoulli(clicks/impressions) is distributionally equivalent to sampling a historical zero-or-one observation with replacement within that arm. This equivalence concerns the fitted marginal model. It does not reproduce user context, time dependence, or live recommendation performance. More simulation rounds reduce simulation error but do not add historical information about the population CTRs.
+**Speaker B; oral time 4:05–4:50 (45 seconds).**
+**Purpose:** Interpret fixed-epsilon sensitivity, uncertainty intervals, and the scope of the conclusion.
 
-### Why call the metric pseudo-regret? Is that because the historical sample is smaller than the horizon?
+<!-- spoken:start -->
+The final chart varies fixed epsilon. Zero means greedy, not Random: a lucky click can preserve a wrong ranking. Excessive exploration keeps sacrificing expected reward after learning. Point one is best among the tested values, not universally. Black error bars are ninety-five percent confidence intervals for mean regret across five hundred runs, conditional on fitted CTRs. The wider project also compares two-arm gaps and assesses CTR uncertainty by resampling clicks, refitting probabilities, and repeating simulations. Our conclusion concerns this fitted stationary model, not a universal ranking or live deployment.
+<!-- spoken:end -->
 
-No. The name comes from the metric's definition. We add differences in expected reward probabilities, rather than differences between the particular realized clicks. Simulation makes the fitted means available to the evaluator, so this metric is easy to calculate. The relative sizes of the historical sample and horizon do not determine whether regret is pseudo-regret.
+**Point / transition:** Point at epsilon 0, 0.10, and 0.20, then the capped error bars. Conclude facing the audience. Detailed gap and CTR-resampling procedures are Q&A material, rather than an extra closing paragraph.
 
-\[
-R_T=\sum_{t=1}^T(\widehat p^*-\widehat p_{A_t}),
-\qquad \widehat p^*=\max_i\widehat p_i.
-\]
+**Partner writing, concurrent:** A keeps W3/W4 visible and does not start another derivation. Save bootstrap equations and gap constructions for questions.
 
-This is the expected-reward opportunity cost along the actual sequence of selected arms. It is still random across runs because the choices depend on random observations and policy decisions. A realized reward shortfall, T p_hat_star minus the sum of observed rewards, also contains click noise and can even be negative. Under the simulator's assumptions, its expectation equals expected pseudo-regret by conditional expectation. An individual click cannot make an inferior arm optimal in expected reward.
+## Parameter and mechanism answers — Q&A only
 
-### Why does UCB1 explore so much here? Has its guarantee failed?
+**What reward does UCB1 receive?** Exactly the same binary feedback as every policy: $X_t\mid A_t=i\sim\mathrm{Bernoulli}(\widehat p_i)$, click = 1 and non-click = 0. Its reward range is $[0,1]$. The small CTR is an expectation, not a fractional reward paid each round. Neither pseudo-regret nor the historical CTR vector is fed to UCB1 as a reward. The historical data calibrate the simulator; fresh draws create the 100,000 interactions.
 
-UCB1 ranks an arm using its estimated mean plus an uncertainty bonus. An arm sampled less often gets a larger bonus, keeping its optimistic score competitive. The CTR gaps are small, so UCB1 must spend many pulls shrinking those bonuses. Canonical Hoeffding bounds cover all rewards in [0,1] and do not adapt to the small variance of these rare Bernoulli clicks. This can be conservative over our finite horizon.
+**What are the UCB1 parameters?** The implemented index is $\overline X_i(t-1)+\sqrt{2\ln(t)/N_i(t-1)}$. The 2 inside the square root is fixed by this canonical UCB1 rule, not tuned. If written $\overline X_i+c\sqrt{\ln(t)/N_i}$, it means $c=\sqrt2$, not $c=2$. Natural logarithms and previous-pull counts are used. Every arm is pulled once first in randomized order. There is no UCB1 epsilon or Beta prior. A default field in a shared policy configuration does not mean that branch uses it.
 
-After initialization, its index is
-\[
-\overline X_i(t-1)+\sqrt{\frac{2\ln t}{N_i(t-1)}}.
-\]
+**What are the Thompson parameters?** Each arm independently starts with $\alpha_0=\beta_0=1$, a uniform prior on its unknown Bernoulli probability. After the learner observes $s_i$ successes and $f_i$ failures, the posterior is $\mathrm{Beta}(1+s_i,1+f_i)$. A click increments the first shape and a non-click the second. The common initial pulls already count as observations. Each decision independently draws one candidate probability per arm and selects the largest. The Beta law models uncertainty about a probability; rewards remain Bernoulli. No historical click counts are added as prior evidence, and no low-CTR prior such as Beta(1,100) is used.
 
-The learner's running mean, X_bar_i, is distinct from the fixed historical p_hat_i. At the end of E1, the mean bonuses across runs range from about 0.0369 to 0.0463, whereas the best-versus-second fitted gap is about 0.00474. These are probability units. Absolute bonus size alone does not determine which arm wins, since every index has a bonus. The mechanism is the difference in bonuses: for items 47 and 60, the mean bonus difference is about 0.00475, comparable to their fitted gap. This illustrates why the less-sampled weaker arm can remain competitive. These are across-run endpoint diagnostics, not exact indices at every decision. The best arm receives about 16.9% of UCB1's total pulls here.
+**Why does UCB1 keep exploring when it has already estimated the means?** It maximizes a conservative upper score, not the mean. Less-sampled arms have larger bonuses. In the first saved UCB1 replication, the best fitted arm 60 has empirical mean 0.010199 and bonus 0.036951; arm 47 has mean 0.005969 and bonus 0.041194. The second arm’s bonus advantage, 0.004243, slightly exceeds its mean disadvantage, 0.004230. Its full index is therefore slightly higher. All eight indices were checked; 47 is highest in this diagnostic. These are hypothetical next-decision scores computed from the saved 100,000-round endpoint, not an extra action or reward. See [the worked text illustration](ucb1_exploration_bonus_illustration.txt).
 
-The logarithmic expected-regret bound for a stationary bounded-reward bandit with fixed positive gaps remains valid. It is an upper bound, and it does not promise the lowest finite-horizon regret or small constants for every instance. A finite plot does not prove an asymptotic growth rate. We are discussing canonical UCB1, not every algorithm in the UCB family.
+**Why can Thompson and epsilon-greedy behave differently?** UCB1’s radius depends on time, counts, and the known reward range; it contains no observed-variance term. This is conservative for these rare-click Bernoulli arms. Thompson instead changes the entire posterior using the Bernoulli likelihood. A failure lowers the posterior mean; accumulated evidence changes the chance that an arm wins a candidate draw. It still explores and can make mistakes. Fixed epsilon 0.10 uses an externally fixed exploration budget, with no requirement to shrink confidence bounds before exploiting. After initialization it explores uniformly among all eight arms 10% of the time and takes a sample-mean maximizer 90% of the time. Ties are randomized. It can lock onto an early mistaken leader, and its fixed exploration has a continuing cost. None of these observations establishes a universal ordering.
 
-### How does Thompson Sampling use probability, and are its rewards Beta distributed?
+**Is a large bonus by itself enough to explain the result?** No. An identical bonus added to every arm cancels from the comparison. The decisive identity is $U_{47}-U_{60}=(\overline X_{47}-\overline X_{60})+(b_{47}-b_{60})$. The actual *difference* in bonuses offsets the estimated-reward difference. Also, zeros update UCB1’s count and empirical mean; it does not ignore failures. A low Bernoulli mean does not reduce the possible reward range below one.
 
-The rewards are Bernoulli. Beta distributions describe the learner's uncertainty about the unknown arm probabilities. Starting from Beta(1,1), s successes and f failures give a Beta(1+s,1+f) posterior. At each decision, Thompson Sampling draws one candidate probability per arm and chooses the largest draw.
-
-Only the simulated observations update these posteriors. The historical CTR estimates define the environment; they do not become prior pseudo-counts. Thompson's posterior uncertainty, UCB's bonuses, historical CTR uncertainty, and Monte Carlo uncertainty have different roles. Good performance here is an instance-specific finding.
-
-### Are the low- and high-exploration explanations academically justified?
-
-Yes. With too little exploration, a lucky early click can make a suboptimal arm look best, and the algorithm may not gather enough contrary evidence within the horizon. With epsilon zero, a suboptimal arm that has a positive estimate can exclude an optimal arm whose estimate is still zero. With positive epsilon, this need not be permanent, but correction can be slow.
-
-With too much fixed exploration, uniform random choices continue even after a strong arm has been identified. For rounds after initialization, the conditional expected loss contributed by the explicit exploration branch is
-\[
-\epsilon\left(\widehat p^*-\frac{1}{K}\sum_i\widehat p_i\right).
-\]
-
-This is positive unless all arms have equal means. Summing it gives a linear contribution in the horizon for fixed positive epsilon. Exploration also has a learning benefit earlier, so the finite-horizon trade-off matters. Epsilon 0.10 has the lowest sample mean among the five fixed values tested here, not a universally optimal value. We do not claim significance from a visual comparison of intervals.
-
-### What is our preferred way to study reward-gap sensitivity?
-
-Use several two-arm systems based on actual empirical CTRs. Keep item 60 as the best fitted arm, and pair it with items 47, 37, and 71. Hold K=2, the best fitted probability, policies, horizon, and replication budget fixed. These pairs have gaps of approximately 0.004743, 0.005696, and 0.009423, respectively. Each remains an OBD-calibrated Bernoulli simulation.
-
-Compare both optimal-arm selection or suboptimal pulls and cumulative pseudo-regret. A smaller gap makes identification harder but also reduces the cost of each suboptimal pull, so regret need not change monotonically with the gap. The competing arm changes, and its Bernoulli variance p(1-p) changes too. This design compares realistic fitted instances; it does not isolate a causal gap effect while fixing variance. Compare the pairs with one another, not directly against an eight-arm system as if only the gap had changed.
-
-These three pairs already have executed E3 records in this repository. The presentation's follow-up refers to developing and presenting their interpretation. It does not mean that we have yet to execute them. See [saved E3](../results/data/full/E3.json) and [pair implementation](../experiments/gap_sensitivity.py).
-
-### Could we control gaps through a synthetic transformation?
-
-Yes. Starting from the fitted vector, define
-\[
-p_i^{(\lambda)}=\widehat p^*-\lambda(\widehat p^*-\widehat p_i).
-\]
-
-This keeps the best mean fixed and scales each gap by lambda. For 0 < lambda < 1, gaps shrink; lambda=1 recovers the original vector. Lambda=0 makes every arm tied and removes the unique-best identification question. Lambda>1 widens gaps only when every transformed probability remains in [0,1]. For nonnegative lambda, the upper bound is already p_hat_star <= 1, and the lower bound requires lambda <= p_hat_star / max_i(p_hat_star-p_hat_i) when a positive gap exists.
-
-These are synthetic environments anchored to OBD estimates. Except at lambda=1, the transformed means are not the observed CTRs, so we must label them explicitly. The original data would remain unchanged. This transformation controls the gap vector more systematically, but Bernoulli variances p_i^(lambda)(1-p_i^(lambda)) also change. It does not solve the variance confounding. No transformed experiment is included in the displayed results.
-
-### Could we instead choose other sets of eight real-data-derived arms?
-
-Yes. Select other eligible items at the same campaign, logging policy, and position, using a documented selection rule and the same impression/click thresholds. Keep eight arms, the algorithms, horizon, and replication budget fixed. Where feasible, retain the same best fitted arm and vary which seven lower-CTR items accompany it.
-
-This preserves direct empirical CTR calibration and studies how composition affects learning. It changes the full vector of gaps, the competitors' means and variances, and possibly estimation precision. Merely changing the best-versus-second gap does not hold all other difficulty factors fixed. Report the complete arm vector and historical counts, rather than attribute every difference to one gap. This is an alternative design, not a completed result in these slides. The currently selected eight-arm configuration is unchanged.
-
-### How do we implement CTR-uncertainty analysis?
-
-We use two complementary methods. Wilson intervals describe uncertainty around each historical CTR. Separately, an arm-wise bootstrap resamples historical click outcomes, refits the probability vector, and repeats bandit simulations. This checks how conclusions depend on the fitted historical rates, beyond ordinary simulation randomness.
-
-For item i with n_i impressions and fitted rate p_hat_i, draw
-\[
-\widetilde c_i^{(b)}\sim\operatorname{Binomial}(n_i,\widehat p_i),
-\qquad \widetilde p_i^{(b)}=\widetilde c_i^{(b)}/n_i.
-\]
-
-For binary observations, this is exactly equivalent to resampling n_i observed zeros and ones with replacement within the arm. We keep each historical n_i and the selected item IDs fixed. This assumes the within-arm observations can be treated as independent samples. It does not reconstruct time or user dependence.
-
-The saved full E4 analysis uses:
-
-1. **20,000 inexpensive bootstrap vectors** to summarize CTR quantiles and how often each item has the highest fitted rate. These frequencies are bootstrap diagnostics, not Bayesian posterior probabilities or certainty about the population winner. The implementation uses its stored argmax convention when a draw has a tie.
-2. **20 outer bootstrap vectors**, shared across policy comparisons. For each vector and each of fixed epsilon 0.10, UCB1, and Thompson Sampling, reset the policy and run **50 independent inner replications of 50,000 rounds**. Recompute the best fitted arm and pseudo-regret benchmark for each outer vector. Its winning item can differ from the original item 60.
-3. Compute each outer vector's mean regret from its 50 inner runs. Summarize the 20 outer means separately from the inner-run confidence intervals. Do not treat all 1,000 inner runs as 1,000 independent historical resamples. The variation of outer means includes historical resampling variation and remaining inner Monte Carlo noise. Twenty outer vectors give a limited sensitivity study, not a precise general guarantee.
-
-The random seeds are documented and policy/reward streams are separate. These E4 budgets differ from E1/E2's 500 runs of 100,000 rounds. The main regret figures do not include this outer uncertainty. The bootstrap conditions on the already selected eight items and cannot correct the original selection on the same data, historical dependence, or distribution shift. Wilson intervals also rely on binomial sampling assumptions and are marginal, approximate intervals rather than simultaneous selection-adjusted guarantees. See [uncertainty implementation](../experiments/uncertainty_analysis.py) and [saved E4](../results/data/full/E4.json). E4 already exists; the short talk introduces its method without adding an E4 result chart.
-
-### What exactly do the black error bars and shaded bands mean?
-
-They are approximate 95% Student's t confidence intervals for mean pseudo-regret across 500 independent runs, conditional on a fixed fitted probability vector. They quantify uncertainty in the estimated simulation mean. They are not the spread containing 95% of individual runs, a standard-deviation bar, a reward gap, or historical CTR uncertainty.
-
-The formula is mean +/- t_(0.975,499) times s/sqrt(500), with sample SD using ddof=1 and t critical value 1.96472939. Curve bands are pointwise, not simultaneous. Historical Wilson intervals describe the calibration data; Thompson posteriors describe what the policy has learned from simulated observations; UCB bonuses guide optimistic choices. None of these should be substituted for the plotted Monte Carlo intervals.
-
-E1 and E2 use independent experiment seeds. Their epsilon 0.10 mean regrets are 123.6491 and 123.2788 respectively. The main table uses E1; the sensitivity chart uses E2.
-
-### What can we conclude about real recommendations?
-
-We can explain policy behavior in a stationary Bernoulli model calibrated from historical click observations. The main conclusions are conditional on the selected items and fitted rates. They do not establish deployment performance, a universal policy ranking, or population-optimal recommendations. The CSV lacks an explicit logging-policy label; uniform 0.0125 propensities and checked reference counts corroborate the documented random/all provenance.
-
+For other questions use [mathematical_qa.md](mathematical_qa.md), which is unchanged. Use [speaker_notes.md](speaker_notes.md) for rehearsal annotations and [blackboard_plan.md](blackboard_plan.md) for concurrent writing. Q&A is outside the 4:50 speech.
