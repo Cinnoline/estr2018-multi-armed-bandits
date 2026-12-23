@@ -1,97 +1,103 @@
 # Multi-Armed Bandits: Exploration, Exploitation, and Regret
 
-**ESTR2018: Probability for Engineers, The Chinese University of Hong Kong.**
+**ESTR2018: Probability for Engineers — Course Project, The Chinese University of Hong Kong.**
 
-We investigate exploration, probability estimation, confidence bounds, posterior updating, and pseudo-regret in a **real-data-calibrated stationary Bernoulli simulation**. This stage delivers implemented experiments, a guided notebook, and the selected six-page LaTeX presentation for **December 2, 2026**, designed for a 4.5-minute talk budget. Final reports and report-specific layouts are deferred.
+We investigate exploration, probability estimation, confidence bounds, Bayesian posterior updating, and cumulative pseudo-regret in a **real-data-calibrated stationary Bernoulli bandit** using empirical click-through rates (CTRs) from the Open Bandit Dataset (OBD). The repository contains the complete simulation package, reproducible experiment runners (**E1–E5** plus **E1-long**), unit tests, saved full-budget results and figures, a guided Jupyter notebook, the finalized six-page presentation deck, and the NeurIPS 2026 LaTeX project report.
 
-## Dataset and environment
+## Dataset and Environment
 
-`data/all.csv` is the user-provided Open Bandit Dataset file, declared campaign `all` / logging policy `random`. The preserved [selection notebook](data/scripts.ipynb) explicitly chooses raw **position 2**, although position 1 has the highest overall CTR. We retain that choice.
-
-Fixed item IDs: **[71,74,16,76,53,37,47,60]**. Preprocessing reproduces **45,505 impressions and 176 clicks** across these items. Item 60 has fitted CTR 58/5666, approximately **1.02365%**, and a runner-up gap of approximately **0.00474294 probability units** (0.474294 percentage points). [selected_arms.csv](data/processed/selected_arms.csv) contains exact counts, CTRs, Wilson intervals, gaps, and ranks. [environment.json](data/processed/environment.json) is the single source of experimental probabilities and provenance.
+- **Raw data source:** Open Bandit Dataset (`random/all/all.csv`; 1,374,327 impressions, Nov 24–30, 2019; 80 items `0–79`, uniform propensity `0.0125`), downloaded from Hugging Face at https://huggingface.co/datasets/zozonext/open-bandit/blob/main/random/all/all.csv (see also [OBD documentation](https://research.zozo.com/data.html)). The large raw file `data/all.csv` is kept locally and gitignored.
+- **Arm selection:** Retaining raw recommendation **position 2** (`458,158` impressions, `1,590` clicks; preserved from [data/scripts.ipynb](data/scripts.ipynb)) and selecting eight distinct items nearest evenly spaced empirical-CTR quantiles yields fixed item IDs **`[71, 74, 16, 76, 53, 37, 47, 60]`** totaling **45,505 impressions and 176 clicks**.
+- **Calibrated reward model:** Item 60 is the best fitted arm (`58 / 5,666 ≈ 1.02365%`) with top gap $\Delta_{\min} = 0.47429$ percentage points (`0.00474294` probability units) over Item 47 (`0.54936%`). Exact counts, Wilson 95% intervals, gaps, and provenance live in [selected_arms.csv](data/processed/selected_arms.csv) and [environment.json](data/processed/environment.json).
+- **Simulation semantics:** Each simulated pull draws fresh $\mathrm{Bernoulli}(\widehat{p}_i)$ feedback (equivalent to independent sampling *with replacement* from historical binary clicks). This is a stationary data-calibrated simulation, not offline historical replay or deployment.
 
 ![Historical CTRs](results/figures/dataset/ctr_wilson.png)
 
-Every simulated pull generates fresh Bernoulli(fitted CTR) feedback. This equals independent sampling **with replacement** from binary historical outcomes; horizons are not limited by historical impressions. It is not historical replay, deployment, or an off-policy-value estimate. No context or propensity weighting enters the fitted reward model. The CSV has no policy/campaign column: uniform 0.0125 propensities and reference count matches corroborate, but do not prove, its declared origin. See [sources](docs/sources.md) and [OBD documentation](https://research.zozo.com/data.html). Raw data remain preserved locally and are ignored by Git for size.
+## Experimental Structure
 
-## Install and reproduce
+All experiments share the validated eight-arm OBD environment, master seed `20182760`, deterministic SHA-256 per-policy seeds, separated policy/reward RNG streams, and randomized one-pull-per-arm initialization with uniform tie-breaking.
 
-Use Python >=3.10. Actual execution versions are in [requirements-tested.txt](requirements-tested.txt). Different library versions can change exact random draws.
+| Exp. | Research Focus | Environment ($K$) | Policies / Swept Parameters | Budget ($M \times T$) | Runner |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **E1** | Core strategy comparison (RQ1) | 8 OBD arms | Random, fixed $\epsilon=0.10$, decreasing $\epsilon_t=\min(1, c_{\mathrm{d}}K/t)$ ($c_{\mathrm{d}}=100$), canonical UCB1 ($c=\sqrt{2}$), $\mathrm{Beta}(1,1)$ Thompson Sampling | $500 \times 100\text{k}$ | [main_comparison.py](experiments/main_comparison.py) |
+| **E1-long** | Long-horizon extension of E1 (RQ1) | 8 OBD arms | Canonical UCB1, fixed $\epsilon=0.10$, Thompson Sampling, $c$-UCB ($c=0.05$) | $64 \times 1\text{M}$ | [long_horizon.py](experiments/long_horizon.py) |
+| **E2** | Exploration intensity (RQ2) | 8 OBD arms | Fixed $\epsilon \in \{0, 0.01, 0.03, 0.10, 0.20\}$; decreasing $c_{\mathrm{d}} \in \{10, 100, 1000\}$ | $500 \times 100\text{k}$ | [epsilon_sensitivity.py](experiments/epsilon_sensitivity.py) |
+| **E3** | Two-arm reward-gap sensitivity (RQ2) | 3 OBD pairs ($K=2$) | Tuples `(60, 47)`, `(60, 37)`, `(60, 71)`; E1 core + $c$-UCB ($c \in \{0.05, 0.10\}$) | $500 \times 100\text{k}$ | [gap_sensitivity.py](experiments/gap_sensitivity.py) |
+| **E4** | Historical CTR uncertainty (RQ3) | 8 OBD arms | 20,000-draw binomial CTR bootstrap; nested comparison of $\epsilon=0.10$, UCB1, TS, $c$-UCB ($c \in \{0.05, 0.10\}$) | $20 \times 50 \times 50\text{k}$ | [uncertainty_analysis.py](experiments/uncertainty_analysis.py) |
+| **E5** | Parameterized $c$-UCB study (RQ1–RQ2) | 8 OBD arms | $c$-UCB with $c \in \{0.01, 0.02, 0.03, 0.05, 0.10, 0.20, 0.50, 1.00, \sqrt{2}\}$ vs. E1 | $500 \times 100\text{k}$ | [ucb_sensitivity.py](experiments/ucb_sensitivity.py) |
+
+## Key Findings
+
+- **E1 (Core comparison, $T=100\text{k}$, $M=500$):** Mean cumulative pseudo-regret is **634.98** (Random), **593.12** (canonical UCB1, only 16.94% Arm-60 pulls), **123.65** (fixed $\epsilon=0.10$), **75.62** (decreasing $c_{\mathrm{d}}=100$, heavy lock-in tail with SD `125.48`), and **67.62** ($\mathrm{Beta}(1,1)$ Thompson Sampling, SD `12.62`, 89.76% Arm-60 share). Canonical UCB1 over-explores because its worst-case $[0,1]$ Hoeffding bonus ($c=\sqrt{2}$, variance proxy $1/4$) creates relative bonus differences that cancel the `0.474 pp` CTR gap.
+- **E5 ($c$-UCB sweep, $T=100\text{k}$, $M=500$):** Rescaling the bonus to $c\sqrt{\ln(t)/N_i(t-1)}$ produces a sharp U-curve. Lowering $c$ from $\sqrt{2}$ (`593.45`) to `0.10` (`86.00`) and `0.05` (**`29.34`**, SD `18.96`, 95.42% Arm-60 share, 99.56% late optimal) cuts regret by 20 times, while $c \le 0.03$ induces heavy-tailed bimodal lock-in (`c=0.02`: median `9.29`, mean `116.98`, SD `197.58`).
+- **E1-long (Extension of E1 to $T=1\text{M}$, $M=64$):** Canonical UCB1 learns gradually ($R_T/T$: `0.00594 -> 0.00488`; Arm-60 share `16.87% -> 29.78%`, late `40.17%`, regret `4,880.03`), fixed $\epsilon=0.10$ grows linearly (`718.66`, late optimal hitting its `91.25%` ceiling), while Thompson Sampling (`96.89`, late `99.80%`) and $c$-UCB `0.05` (`34.03`, late `99.94%`) flatten logarithmically.
+- **E3 & E4 (Gap & bootstrap robustness):** In E3, wider gaps raise canonical UCB1 regret (`186.37 -> 285.05`) despite fewer errors (`39.3k -> 30.3k`) via $R_T = \Delta N_{\mathrm{sub}}$, whereas Thompson (`13.56 -> 7.56`) and $c$-UCB (`c=0.05`: `7.52 -> 2.86`; `c=0.10`: `15.89 -> 9.92`) reduce both monotonically. In E4, Item 60 wins `99.815%` of 20,000 bootstrapped historical CTR draws, and across 20 nested outer worlds ($T=50\text{k}$), outer-world mean regret is `28.54` ($c$-UCB `0.05`), `60.53` (Thompson, lowest outer SD `4.04`), `72.48` ($c$-UCB `0.10`), `76.64` ($\epsilon=0.10$), and `296.00` (UCB1).
+
+![c-UCB Sensitivity and Main Comparison](results/figures/full/ucb_c_sensitivity.png)
+
+![E1-long Million-Round Cohort](results/figures/full/long_horizon.png)
+
+## Install and Reproduce
+
+Use Python `>= 3.10` (exact tested package versions are listed in [requirements-tested.txt](requirements-tested.txt)).
 
 ```bash
-python -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
-python -m pip install -e .
-python data/preprocessing/preprocess_obd.py --input data/all.csv --output data/processed
-python -m unittest discover -s tests -v
-python experiments/run_experiments.py --profile quick
-python experiments/make_figures.py --profile quick
-python experiments/run_experiments.py --profile full
-python experiments/make_figures.py --profile full
-python experiments/verify_results.py --profile full --replay
+python3 -m pip install -r requirements.txt
+python3 -m pip install -e .
+
+# 1. Preprocess raw OBD CSV (place Hugging Face random/all/all.csv at data/all.csv)
+python3 data/preprocessing/preprocess_obd.py --input data/all.csv --output data/processed
+
+# 2. Run unit tests (20 tests; requires no raw CSV)
+python3 -m unittest discover -s tests -v
+
+# 3. Run quick smoke test or full experiments (E1, E1_long, E2, E3, E4, E5)
+python3 experiments/run_experiments.py --profile quick
+python3 experiments/run_experiments.py --profile full
+
+# 4. Regenerate all dataset, experiment, and NeurIPS report figures
+python3 experiments/make_figures.py --profile full
+
+# 5. Verify all 44 full configurations, nested bootstrap, and exact replays
+python3 experiments/verify_results.py --profile full --replay
+
+# 6. Rebuild and execute the guided notebook from a fresh kernel
+python3 experiments/build_notebook.py
+python3 experiments/execute_notebook.py
 ```
 
-Preprocessing loads only item, position, click, timestamp, and propensity columns in chunks. It exports position/item/selected daily summaries, reconstructs the notebook's thresholds and quantile selection, validates fixed IDs and checkpoint counts, and hashes the raw input. It raises an error on a mismatch instead of silently changing arms. Input/output paths, `--selection`, and `--chunksize` are configurable.
-
-[selection.json](configs/selection.json) fixes the selection; [experiments.json](configs/experiments.json) sets budgets and master seed **20182760**. SHA-256-derived seeds are stable by experiment/policy name. Reward and policy generators are separate; algorithms use independent streams, not a paired design. Time checkpoints within each trajectory are correlated.
-
-Quick mode: 24 runs, 3,000 decisions. The separately labeled E1 pilot: 64 runs, 300,000 decisions. Full E1-E3: **500 independent runs, 100,000 decisions**. Nested E4: 20 outer vectors, 50 inner runs/vector/policy, 50,000 decisions. Commands for individual studies:
+Run individual studies with `--experiments`, e.g.:
 
 ```bash
-python experiments/run_experiments.py --profile full --experiments E1 E2
-python experiments/gap_sensitivity.py --profile full
-python experiments/uncertainty_analysis.py --profile full
+python3 experiments/run_experiments.py --profile full --experiments E1 E5 E1_long
+python3 experiments/run_experiments.py --profile full --experiments E3 E4
 ```
 
-## Research questions and executed experiments
+### Compiling the Report (NeurIPS 2026 Format)
 
-- **RQ1 / E1:** Random, fixed epsilon 0.10, canonical UCB1, and Beta(1,1) Thompson Sampling. Decreasing epsilon c=100 is secondary. Track regret, observed reward, optimal choices, allocations, and horizon checkpoints.
-- **RQ2 / E2:** epsilon={0,0.01,0.03,0.10,0.20}; secondary min(1,cK/t) for c={10,100,1000}. This is fixed-environment sensitivity, not general hyperparameter optimization.
-- **RQ3 / E3:** actual item pairs [60,47], [60,37], [60,71], with unmodified empirical CTRs. Smaller gaps affect both error rates and error costs; changing competitors also changes variance.
-- **RQ3 / E4:** Wilson CTR intervals, relative standard errors, a 20,000-draw binary bootstrap diagnostic, and an explicit nested bootstrap/policy comparison. Conditional inner Monte Carlo uncertainty is kept separate from outer historical resampling. This does not correct original arm selection.
-
-Full E1-E4 have executed. [Research plan](docs/research_plan.md) explains pilot/scope decisions; [probability notes](docs/mathematics.md) give the mathematical foundations. No synthetic experimental instances, replay, contextual models, or number-of-arms study are included.
-
-![Main experiment](results/figures/full/main_regret.png)
-
-E1 mean pseudo-regret at 100,000 decisions: **634.98 Random**, **123.65 fixed epsilon 0.10**, **593.12 UCB1**, **67.62 Thompson Sampling**. Secondary decreasing c=100 gives **75.62**, with much greater variability. These are conditional-on-fitted-vector findings. UCB1 bonuses remain large relative to these CTR gaps; greedy or rapidly decreasing exploration can preserve wrong early rankings. There is no universal ranking or asymptotic proof from these curves.
-
-## Metrics and outputs
-
-Pseudo-regret sums differences in fitted probabilities, not realized reward noise. Its time-sum/count identity is checked. Cumulative optimal fraction, disjoint-window optimal probability, and optimal fraction in the final 10% are distinct metrics. All policies initially sample each arm once in random order, an explicit experimental convention; empirical ties break uniformly.
-
-Intervals are pointwise approximate 95% Student-t intervals for mean performance across independent simulations, not simultaneous bands, historical CTR uncertainty, or UCB's internal bounds. Quantiles/standard deviations describe skewed results. E4 uses outer environments as outer uncertainty units, with conditional inner standard errors retained separately.
-
-- `data/processed/`: descriptive CSVs and environment metadata.
-- `src/mab_project/`: reusable preprocessing, environment, policies, metrics, statistics, simulation, plotting.
-- `experiments/`: configurable terminal runners and artifact helpers.
-- `results/data/{quick,pilot,full}/`: E1-E4 JSONs, E1-E3 final CSV summaries, E4 bootstrap CSV.
-- `results/figures/dataset/` and `results/figures/full/`: shared experimental PDF/PNG/SVG figures.
-- `notebooks/experiments.ipynb`: guided, reproducible notebook with the same modules/results.
-- `proposal/`: original proposal source and submitted PDF, with LaTeX scratch files in `build/`.
-- `presentation/`: selected six-page deck, speaker notes, and script; source sections in `tex/`, figures in `figures/`, and LaTeX scratch files in `build/`.
-
-## Notebook and preliminary talk
+The report follows the ESTR2018 guideline (10pt Times main text, strictly 6 pages for main text, followed by References and a brief numerical Appendix) in two synced copies sharing [report/report_body.tex](report/report_body.tex):
+- [report/report.pdf](report/report.pdf) — clean Gradescope submission copy without a repository link.
+- [report/report_with_repo.pdf](report/report_with_repo.pdf) — copy linking to this GitHub repository.
 
 ```bash
-jupyter lab notebooks/experiments.ipynb
-python experiments/execute_notebook.py
-python experiments/prepare_presentation.py --profile full
-latexmk -cd -pdf -outdir=build -interaction=nonstopmode -halt-on-error presentation/main.tex
-mv presentation/build/main.pdf presentation/main.pdf
+latexmk -cd -pdf -outdir=build -interaction=nonstopmode -halt-on-error report/report.tex
+latexmk -cd -pdf -outdir=build -interaction=nonstopmode -halt-on-error report/report_with_repo.tex
+cp report/build/report.pdf report/report.pdf
+cp report/build/report_with_repo.pdf report/report_with_repo.pdf
 ```
 
-The notebook loads saved full outputs and computes small fresh checks by default; set `RECOMPUTE=True` to rerun. The helper executes a fresh `python3` Jupyter kernel. The [original proposal PDF](proposal/proposal.pdf) and [proposal source](proposal/proposal.tex) are kept together. The [course template](docs/resources/presentation_template.tex) remains available as a reference.
+## Repository Layout
 
-The [six-page presentation](presentation/main.pdf) and [LaTeX entry point](presentation/main.tex) use the saved E1/E2 results. The template's 16:9 layout, 12pt base type, navy/teal colors, margins, and footer are retained. The asset-preparation command accepts only `full` and writes generated tables and settings into `presentation/tex/`. Fill in the team-name placeholders in `presentation/tex/style.tex` when editing the slides is authorized.
-
-The revised December 1 preparation provides the [complete 4:50 oral script](presentation/script.md), [annotated speaker notes](presentation/speaker_notes.md), [slide-by-slide instructions](presentation/presentation_instructions.md), [concurrent partner blackboard plan](presentation/blackboard_plan.md), and [mathematical Q&A](presentation/mathematical_qa.md). Presenter A covers pages 1–4 and B covers pages 5–6. The non-speaking partner writes while the explanation continues; handwriting is not an added silent block. The talk follows the displayed 500-run, 100,000-round results. No experiment is rerun. [Scientific verification](docs/presentation_verification.md) records the checks. Older [additional results](docs/additional_experiment_results.md) remain separate report material, outside the main speech. The finalized PDF, LaTeX, figures, code, and saved results remain unchanged.
-
-`experiments/verify_presentations.py` remains unchanged and has an old short-talk timing threshold. Both current script files again contain matching complete spoken passages, but that helper does not validate the requested 4:50 two-presenter schedule. Use the scientific verification record and rehearse both partners together. Updating the Python timing rule is deferred under the Markdown-only restriction.
-
-## Limitations and cleanup
-
-Historical CTRs have only 5-58 observed clicks per arm. Marginal Wilson intervals assume independent binary data and do not account for temporal/user dependence or selection using all observations. Stationarity is a simulation assumption. Bootstrap sensitivity conditions on the fixed eight arms. Read [verification](docs/verification.md) for checks and scope.
-
-Obsolete synthetic modules, experiments, notebooks, figures, results, reports, and archives were moved recoverably into `.archive/2026-11-15-legacy/`; see [audit](docs/audit.md). Original data, selection notebook, proposal, and template were preserved. Existing user Git changes were not reset. No final assessment report or full Markdown report is generated in this stage. Replay and arm-count extensions are intentionally omitted.
+- `configs/`: [selection.json](configs/selection.json) (fixed arm-selection config) and [experiments.json](configs/experiments.json) (budgets, sweeps, master seed).
+- `data/`: [preprocess_obd.py](data/preprocessing/preprocess_obd.py), exploratory [scripts.ipynb](data/scripts.ipynb), and `data/processed/` summaries (`environment.json`, `selected_arms.csv`, `position_statistics.csv`, `item_statistics.csv`, `selected_daily.csv`).
+- `src/mab_project/`: core package (`environment.py`, `algorithms.py`, `metrics.py`, `statistics.py`, `simulation.py`, `preprocessing.py`, `plotting.py`).
+- `experiments/`: terminal runners (`run_experiments.py`, `main_comparison.py`, `long_horizon.py`, `epsilon_sensitivity.py`, `gap_sensitivity.py`, `uncertainty_analysis.py`, `ucb_sensitivity.py`), figure generator (`make_figures.py`), verifier (`verify_results.py`), and notebook builders (`build_notebook.py`, `execute_notebook.py`).
+- `tests/`: [test_correctness.py](tests/test_correctness.py) (20 unit tests covering algorithms, $c$-UCB validation, regret identity, snapshots, intervals, and preprocessing).
+- `results/`: saved full JSON/CSV outputs (`results/data/full/E1`–`E5` + `E1_long`) and figures (`results/figures/dataset/`, `results/figures/full/`).
+- `notebooks/`: executed guided walkthrough [experiments.ipynb](notebooks/experiments.ipynb).
+- `report/`: NeurIPS 2026 report sources (`report_body.tex`, `report.tex`, `report_with_repo.tex`, `neurips_2026.sty`, `references.bib`), vector figures (`report/figures/*.pdf`), and compiled PDFs.
+- `presentation/`: finalized six-page Beamer slide deck ([main.pdf](presentation/main.pdf), [main.tex](presentation/main.tex), `tex/`, `figures/`).
+- `proposal/`: original project proposal ([proposal.pdf](proposal/proposal.pdf), [proposal.tex](proposal/proposal.tex)).
+- `docs/`: [mathematics.md](docs/mathematics.md) (probability & algorithm notes) and [additional_experiment_results.md](docs/additional_experiment_results.md) (`E1-long` and endpoint UCB1 diagnostic tables).

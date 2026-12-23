@@ -2,7 +2,7 @@
 import json
 import numpy as np
 import pandas as pd
-from common import ROOT, load, core_policies
+from common import ROOT, load, core_policies, c_ucb_eval_policies
 from mab_project.simulation import simulate, stable_seed
 from mab_project.statistics import mc_summary
 
@@ -20,7 +20,8 @@ def run(profile='quick', config_path=None):
     boot = rng.binomial(n, p, size=(outer,len(n))) / n
     repeated = np.repeat(boot, inner, axis=0)
     policies = {}
-    for spec in [s for s in core_policies(cfg) if s.kind in {'fixed','ucb1','thompson'}]:
+    specs = [s for s in core_policies(cfg) if s.kind in {'fixed','ucb1','thompson'}] + c_ucb_eval_policies(cfg)
+    for spec in specs:
         r = simulate(repeated, spec, horizon, outer*inner,
                      stable_seed(cfg['master_seed'], f'{profile}:E4:inner:{spec.name}'),
                      group_size=inner, curves=False)
@@ -46,6 +47,15 @@ def run(profile='quick', config_path=None):
         differences = np.array(policies['UCB1']['outer_mean_regret']) - np.array(policies['Thompson Sampling']['outer_mean_regret'])
         payload['ucb_minus_thompson_outer_mean_regret'] = differences.tolist()
         payload['fraction_outer_thompson_lower_mean'] = float((differences>0).mean())
+    for c_spec in c_ucb_eval_policies(cfg):
+        cname = c_spec.name
+        tag = f"cucb{int(round(c_spec.ucb_c * 100)):03d}"
+        if cname in policies and 'UCB1' in policies:
+            diff_u = np.array(policies['UCB1']['outer_mean_regret']) - np.array(policies[cname]['outer_mean_regret'])
+            payload[f'fraction_outer_{tag}_lower_than_ucb1'] = float((diff_u > 0).mean())
+        if cname in policies and 'Thompson Sampling' in policies:
+            diff_t = np.array(policies['Thompson Sampling']['outer_mean_regret']) - np.array(policies[cname]['outer_mean_regret'])
+            payload[f'fraction_outer_{tag}_lower_than_thompson'] = float((diff_t > 0).mean())
     (output/'E4.json').write_text(json.dumps(payload, separators=(',',':'))+'\n')
     pd.DataFrame({'item_id':env['arm_ids'], 'bootstrap_best_frequency':best_frequency,
         'ctr_low_quantile':payload['bootstrap_ctr_quantiles'][0],

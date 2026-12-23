@@ -43,6 +43,11 @@ def core_policies(cfg, secondary=False):
     return result
 
 
+def c_ucb_eval_policies(cfg):
+    return [PolicySpec(f'c-UCB (c={float(c):.2f})', 'c_ucb', ucb_c=float(c))
+            for c in cfg.get('eval_ucb_c_values', [0.05, 0.10])]
+
+
 def evaluate(p, spec, profile, cfg, key):
     settings = cfg['profiles'][profile]
     start = time.perf_counter()

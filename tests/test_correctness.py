@@ -39,8 +39,8 @@ class Correctness(unittest.TestCase):
         np.testing.assert_array_equal(a,[[2,4]]); np.testing.assert_array_equal(b,[[3,4]])
 
     def test_all_actions_valid(self):
-        for kind in ['random','fixed','decreasing','ucb1','thompson']:
-            q=BatchedPolicy(PolicySpec(kind,kind),30,8,np.random.default_rng(1))
+        for kind, kw in [('random',{}),('fixed',{}),('decreasing',{}),('ucb1',{}),('c_ucb',{'ucb_c':0.1}),('thompson',{})]:
+            q=BatchedPolicy(PolicySpec(kind,kind,**kw),30,8,np.random.default_rng(1))
             for t0 in range(1,25):
                 a=q.select(t0); self.assertTrue(np.all((a>=0)&(a<8)))
                 q.update(a,np.zeros(30,dtype=int))
@@ -70,6 +70,21 @@ class Correctness(unittest.TestCase):
     def test_ucb_calculation(self):
         got=ucb_indices(np.array([[2,1]]),np.array([[4,2]]),10)
         np.testing.assert_allclose(got,[[.5+np.sqrt(2*np.log(10)/4),.5+np.sqrt(2*np.log(10)/2)]])
+        got_c=ucb_indices(np.array([[2,1]]),np.array([[4,2]]),10,c=0.1)
+        np.testing.assert_allclose(got_c,[[.5+0.1*np.sqrt(np.log(10)/4),.5+0.1*np.sqrt(np.log(10)/2)]])
+        got_sqrt2=ucb_indices(np.array([[2,1]]),np.array([[4,2]]),10,c=np.sqrt(2))
+        np.testing.assert_allclose(got_sqrt2,got)
+
+    def test_c_ucb_validation_and_serialization(self):
+        for bad in [None, 0.0, -0.5, np.nan, np.inf]:
+            with self.assertRaises(ValueError):
+                BatchedPolicy(PolicySpec('bad','c_ucb',ucb_c=bad),4,2,np.random.default_rng(1))
+        r_ucb1=simulate([.01,.02],PolicySpec('UCB1','ucb1'),50,10,7)
+        self.assertNotIn('ucb_c',r_ucb1['spec'])
+        r_c=simulate([.01,.02],PolicySpec('c-UCB (c=0.05)','c_ucb',ucb_c=0.05),50,10,7)
+        self.assertEqual(r_c['spec']['ucb_c'],0.05)
+        self.assertEqual(simulate([.01,.02],PolicySpec(**r_c['spec']),50,10,7),r_c)
+        np.testing.assert_allclose(r_c['replicate_final']['regret'],count_regret([.01,.02],r_c['replicate_final']['counts']))
 
     def test_regret_identity(self):
         r=simulate([.1,.3],PolicySpec('UCB1','ucb1'),100,30,5)
@@ -81,8 +96,8 @@ class Correctness(unittest.TestCase):
         self.assertNotEqual(stable_seed(1,'a'),stable_seed(1,'b'))
 
     def test_zero_click_and_short_horizon(self):
-        for kind in ['random','fixed','decreasing','ucb1','thompson']:
-            r=simulate([0,0,0],PolicySpec(kind,kind),2,10,1)
+        for kind, kw in [('random',{}),('fixed',{}),('decreasing',{}),('ucb1',{}),('c_ucb',{'ucb_c':0.05}),('thompson',{})]:
+            r=simulate([0,0,0],PolicySpec(kind,kind,**kw),2,10,1)
             self.assertEqual(r['final']['regret']['mean'],0)
             self.assertEqual(r['final']['optimal_fraction']['mean'],1)
 
@@ -123,6 +138,18 @@ class Correctness(unittest.TestCase):
         values=np.array(r['replicate_final']['regret']).reshape(2,4)
         self.assertAlmostEqual(r['final']['regret']['se'],values.mean(axis=1).std(ddof=1)/np.sqrt(2))
         self.assertEqual(r['summary_unit'],'outer_environment_mean')
+
+    def test_checkpoint_snapshots_and_backward_compat(self):
+        spec=PolicySpec('UCB1','ucb1')
+        base=simulate([.005,.01],spec,100,12,77)
+        self.assertNotIn('checkpoint_snapshots',base)
+        with_snaps=simulate([.005,.01],spec,100,12,77,checkpoints=[50,100],snapshot_rounds=[50,100])
+        self.assertEqual(with_snaps['final'],base['final'])
+        self.assertEqual(with_snaps['replicate_final'],base['replicate_final'])
+        end_snap=with_snaps['checkpoint_snapshots']['100']
+        np.testing.assert_allclose(end_snap['regret']['mean'],base['final']['regret']['mean'])
+        np.testing.assert_allclose(end_snap['allocation']['mean'],base['final']['allocation']['mean'])
+        np.testing.assert_allclose(end_snap['ucb_bonus_if_used']['mean'],base['final']['ucb_bonus_if_used']['mean'])
 
 
 if __name__=='__main__': unittest.main()

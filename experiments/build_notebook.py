@@ -15,7 +15,7 @@ This notebook guides a real-data-calibrated stationary Bernoulli investigation. 
 
 **RQ1:** How do exploration strategies differ? **RQ2:** How much exploration is useful? **RQ3:** How do reward gaps and uncertainty affect identification and regret?
 
-Run cells in order from a fresh kernel. By default we load executed full results, reproduce small correctness examples, and display all shared figures. Set `RECOMPUTE=True` to rerun E1-E4; `PROFILE='quick'` gives a short development run, while `'full'` reproduces the primary experiment budgets. Historical CTRs are estimates. The simulated reward process treats the fitted probabilities as fixed. This is not offline replay or deployment. Final reports are outside this task's scope.
+Run cells in order from a fresh kernel. By default we load executed full results, reproduce small correctness examples, and display all shared figures. Set `RECOMPUTE=True` to rerun E1-E5 and E1_long; `PROFILE='quick'` gives a short development run, while `'full'` reproduces the primary experiment budgets. Raw data are downloaded from Hugging Face (`https://huggingface.co/datasets/zozonext/open-bandit/blob/main/random/all/all.csv`). Historical CTRs are estimates. The simulated reward process treats the fitted probabilities as fixed. This is not offline replay or deployment.
 """)
 code("""
 import json
@@ -43,7 +43,7 @@ if RECOMPUTE:
     dataset_figures(ROOT/'data/processed',ROOT/'results/figures/dataset')
     experiment_figures(ROOT,PROFILE)
 env=json.loads((ROOT/'data/processed/environment.json').read_text())
-data={e:json.loads((ROOT/f'results/data/{PROFILE}/{e}.json').read_text()) for e in ['E1','E2','E3','E4']}
+data={e:json.loads((ROOT/f'results/data/{PROFILE}/{e}.json').read_text()) for e in ['E1','E1_long','E2','E3','E4','E5']}
 def figure(stem, dataset=False):
     directory='dataset' if dataset else PROFILE
     display(Image(filename=str(ROOT/f'results/figures/{directory}/{stem}.png')))
@@ -90,6 +90,7 @@ All policies initially pull every arm once in random order. This is an explicit 
 - **Fixed epsilon-greedy:** explore uniformly among all items with probability epsilon, otherwise maximize the empirical mean.
 - **Decreasing epsilon:** use $\epsilon_t=\min(1,cK/t)$; arbitrary c does not guarantee logarithmic regret.
 - **Canonical UCB1:** maximize $\bar X_{i,N_i(t-1)}+\sqrt{2\ln(t)/N_i(t-1)}$.
+- **$c$-UCB (scaled exploration bonus):** maximize $\bar X_{i,N_i(t-1)}+c\sqrt{\ln(t)/N_i(t-1)}$ for $c>0$ ($c=\sqrt{2}$ recovers canonical UCB1; distinct from Auer et al.'s variance-adaptive UCB1-Tuned).
 - **Thompson Sampling:** independently sample plausible mean probabilities from Beta posteriors and choose their maximum.
 
 Hoeffding gives $P(|\bar X_{i,n}-\widehat p_i|\geq r)\leq2e^{-2nr^2}$ at a fixed i.i.d. sample size n. Setting the **one-sided** bound to $t^{-4}$ recovers the UCB1 bonus. Adaptive counts require a union over possible counts, rather than naive conditioning on a random sample size. The logarithmic expected-regret guarantee assumes independent stationary bounded rewards and fixed positive gaps; finite plots do not prove it or guarantee a finite-horizon ranking.
@@ -99,8 +100,8 @@ With independent Beta(1,1) priors, $p_i\mid H_t\sim\mathrm{Beta}(1+s_i,1+f_i)$. 
 code("""
 # Fresh computations, not loaded results: tied means imply zero regret;
 # fixed seeds reproduce the complete record, including action counts.
-for kind in ['random','fixed','decreasing','ucb1','thompson']:
-    r=simulate([0.01,0.01],PolicySpec(kind,kind),100,16,42)
+for kind, kw in [('random',{}),('fixed',{}),('decreasing',{}),('ucb1',{}),('c_ucb',{'ucb_c':0.05}),('thompson',{})]:
+    r=simulate([0.01,0.01],PolicySpec(kind,kind,**kw),100,16,42)
     assert r['final']['regret']['mean']==0
 args=([0.001,0.01],PolicySpec('UCB1','ucb1'),500,32,123)
 assert simulate(*args)==simulate(*args)
@@ -115,11 +116,11 @@ $$R_T=\sum_t(\widehat p^*-\widehat p_{A_t})=\sum_i\Delta_iN_i(T).$$
 
 This is random through the chosen actions. Realization-based loss $T\widehat p^*-\sum_tY_t$ includes additional reward noise and can be negative; expectations agree but random variables differ. The implementation checks both pseudo-regret calculations. It also records average observed reward, cumulative optimal fraction, disjoint-window optimal selection, and final-10% optimal fraction separately.
 
-Across M independent runs, intervals are $\bar Z\pm t_{M-1,.975}s/\sqrt M$. These are **pointwise approximate Monte Carlo intervals for mean performance**, not historical CTR uncertainty or UCB's internal bounds. Checkpoints are correlated within trajectories. Skewed failures can weaken coverage; standard deviations and quantiles are retained. No formal significance test or simultaneous-band claim is made.
+Across M independent runs, intervals are $\bar Z\pm t_{M-1,0.975}s/\sqrt M$. These are **pointwise approximate Monte Carlo intervals for mean performance**, not historical CTR uncertainty or UCB's internal bounds. Checkpoints are correlated within trajectories. Skewed failures can weaken coverage; standard deviations and quantiles are retained. No formal significance test or simultaneous-band claim is made.
 
-## 5. RQ1 / E1: Main algorithm comparison
+## 5. RQ1 / E1: Main algorithm comparison (and E1-long extension to 1,000,000 rounds)
 
-Full budget: 500 replications, 100,000 decisions, fixed eight-item vector. A separate 64-run pilot extends to 300,000. It shows UCB1's slow learning at the sparse CTR scale, rather than establishing a useful asymptotic crossover. The longer pilot is explicitly separate from full results.
+Full E1 budget: 500 replications, 100,000 decisions, fixed eight-item vector. Its reproducible long-horizon extension **E1-long** (`experiments/long_horizon.py`, 64 replications, $T=1{,}000{,}000$) verifies that canonical UCB1 learns gradually ($R_T/T$ declines and Arm-60 share rises) while fixed $\epsilon=0.10$ grows linearly and Thompson Sampling / $c$-UCB ($c=0.05$) flatten logarithmically.
 """)
 code("""
 main=data['E1']['records']['eight_obd_arms']
@@ -145,6 +146,8 @@ print('Random analytic expected regret:',next(iter(main.values()))['horizon']*(p
 # Prefix comparisons share trajectories, so these checkpoint estimates are correlated.
 checkpoints=[t for t in [1000,10000,50000,100000] if t<=next(iter(main.values()))['horizon']]
 display(pd.DataFrame([{'round':t,**{name:r['curves']['regret']['mean'][r['rounds'].index(t)] for name,r in main.items()}} for t in checkpoints]))
+display(pd.read_csv(ROOT/f'results/data/{PROFILE}/E1_long_checkpoints.csv'))
+figure('long_horizon')
 """)
 md(r"""
 ## 6. RQ2 / E2: Exploration intensity
@@ -163,14 +166,14 @@ for name,r in policies.items():
                  'exploration_regret':f['exploration_regret']['mean'],'greedy_error_count':f['exploitation_errors']['mean']})
 display(pd.DataFrame(rows))
 figure('epsilon_sensitivity');figure('decreasing_sensitivity')
-print('Fixed epsilon 0.10 unavoidable exploration slope:',fixed_exploration_slope(p,.1))
+print('Fixed epsilon 0.10 unavoidable exploration slope:',fixed_exploration_slope(p,0.1))
 """)
 md(r"""
 **Interpretation:** This is sensitivity on one selected environment, not generalizable hyperparameter optimization. Look at both average performance and variability; a small median with a large mean indicates that poor runs matter.
 
 ## 7. RQ3 / E3: Actual reward-gap sensitivity
 
-The fitted best item 60 is paired with 47,37,71. These are actual subset probabilities, not transformed CTRs. Changing the competing item also changes its Bernoulli variance. This prevents a pure causal interpretation of gap alone.
+The fitted best item 60 is paired with 47, 37, and 71 as ordered tuples `(60, 47)`, `(60, 37)`, and `(60, 71)` across core baselines plus scaled $c$-UCB ($c\in\{0.05,0.10\}$). These are actual subset probabilities, not transformed CTRs. Changing the competing item also changes its Bernoulli variance. This prevents a pure causal interpretation of gap alone.
 
 For two arms, $R_T=\Delta N_{sub}(T)$. A smaller gap makes identification harder but also reduces loss per mistaken selection. Regret need not be monotone as a function of difficulty.
 """)
@@ -201,18 +204,39 @@ display(pd.DataFrame([{'policy':name,'mean_over_outer_vectors':r['mean_over_boot
                       'outer_median':r['outer_distribution_quantiles'][1],
                       'outer_95%':r['outer_distribution_quantiles'][2]} for name,r in e4['policies'].items()]))
 print('Fraction of sampled outer vectors where TS mean regret < UCB1 mean regret:',e4['fraction_outer_thompson_lower_mean'])
+print('Fraction where c-UCB (0.05) < UCB1:',e4['fraction_outer_cucb005_lower_than_ucb1'],
+      '| c-UCB (0.05) < TS:',e4['fraction_outer_cucb005_lower_than_thompson'])
 figure('ctr_bootstrap_sensitivity')
 """)
 md(r"""
-## 9. Limitations, references, and next steps
+## 9. RQ1/RQ2 / E5: $c$-UCB exploration-coefficient sensitivity
+
+Canonical UCB1 sets $c=\sqrt{2}$ inside $\widehat\mu_{i,N_i(t-1)}+c\sqrt{\ln(t)/N_i(t-1)}$, derived from Hoeffding's worst-case $[0,1]$ variance proxy $1/4$. At OBD CTRs ($\widehat p_i\le 1.024\%$), actual Bernoulli variance $\widehat p_i(1-\widehat p_i)\le 0.0101$ is 25 times smaller, so canonical bonuses remain large relative to $\Delta_{\min}=0.00474$. We test $c\in\{0.01,0.02,0.03,0.05,0.10,0.20,0.50,1.00,\sqrt{2}\}$ under the exact same 8-arm, 500-run, 100,000-round budget. We call this scaled-bonus policy **$c$-UCB** (following Sutton & Barto's parameterized UCB), distinct from Auer et al.'s variance-adaptive UCB1-Tuned.
+""")
+code("""
+e5=data['E5']['records']['eight_obd_arms']
+rows=[]
+for name,r in sorted(e5.items(), key=lambda kv: kv[1]['spec']['ucb_c']):
+    f=r['final']; s=f['regret']
+    rows.append({'policy':name,'c':round(r['spec']['ucb_c'],4),'mean_regret':s['mean'],
+                 '95%_low':s['low'],'95%_high':s['high'],'sd':s['sd'],
+                 'median':f['regret_quantiles'][2],'q95':f['regret_quantiles'][4],
+                 'best_arm_alloc':f['allocation']['mean'][-1],'late_optimal':f['late_optimal']['mean']})
+display(pd.DataFrame(rows))
+figure('ucb_c_sensitivity'); figure('ucb_c_comparison')
+""")
+md(r"""
+**Interpretation:** Reducing $c$ from $\sqrt{2}$ to $0.05$ lowers mean pseudo-regret from $593.45$ to $29.34$ (best-arm share rises from $16.9\%$ to $95.4\%$; late optimal reaches $99.6\%$), even outperforming Thompson Sampling ($67.62$) on this fitted environment. However, $c\le 0.03$ induces heavy-tailed under-exploration lock-in (at $c=0.02$, median regret is $9.29$ yet mean is $116.98$ with SD $197.58$), and choosing $c<\sqrt{2}$ trades away Hoeffding's distribution-free $[0,1]$ guarantee for scale-specific tuning.
+
+## 10. Limitations, references, and next steps
 
 The original random/all file declaration is not encoded in a local CSV policy field. Historical intervals assume i.i.d. observations and do not account for the original selection, user dependence, or time changes. The simulator deliberately imposes stationarity and independence. All policy results are finite-budget results, with approximate pointwise intervals. Bootstrap conclusions are conditional on the selected items, and rare poor algorithm outcomes remain important.
 
-We omit replay because filtering logs to eight items does not itself establish a uniformly randomized eight-arm logging scheme. No synthetic transformation, contextual model, or number-of-arms extension is needed for the current research questions. Final reports will be written separately. The preliminary five-slide talk uses the supplied LaTeX template.
+We omit replay because filtering logs to eight items does not itself establish a uniformly randomized eight-arm logging scheme. No synthetic transformation, contextual model, or number-of-arms extension is needed for the current research questions. Final reports live in `report/` (NeurIPS 2026 format); the finalized six-page presentation deck lives in `presentation/`.
 
-Sources: [OBD release](https://research.zozo.com/data.html); Sutton and Barto (2018), Chapter 2; [Lattimore and Szepesvari (2020)](https://tor-lattimore.com/downloads/book/book.pdf), Chapters 4,5,7; [Auer et al. (2002)](https://doi.org/10.1023/A:1013689704352); [Bubeck and Cesa-Bianchi (2012)](https://arxiv.org/abs/1204.5721); [Russo et al. (2018)](https://arxiv.org/abs/1707.02038).
+Sources: [OBD Hugging Face release](https://huggingface.co/datasets/zozonext/open-bandit/blob/main/random/all/all.csv); [OBD documentation](https://research.zozo.com/data.html); Sutton and Barto (2018), Chapter 2; [Lattimore and Szepesvari (2020)](https://tor-lattimore.com/downloads/book/book.pdf), Chapters 4, 5, 7; [Auer et al. (2002)](https://doi.org/10.1023/A:1013689704352); [Bubeck and Cesa-Bianchi (2012)](https://arxiv.org/abs/1204.5721); [Russo et al. (2018)](https://arxiv.org/abs/1707.02038).
 
-See `docs/research_plan.md`, `docs/mathematics.md`, and `docs/sources.md` for concise supporting material. Machine-readable results live in `results/data/`, and all displayed experiment plots derive from executed records.
+See `docs/mathematics.md` and `docs/additional_experiment_results.md` for concise supporting material. Machine-readable results live in `results/data/`, and all displayed experiment plots derive from executed records.
 """)
 n=nbf.v4.new_notebook(cells=cells,metadata={'kernelspec':{'display_name':'Python 3','language':'python','name':'python3'},
     'language_info':{'name':'python','version':platform.python_version()}})

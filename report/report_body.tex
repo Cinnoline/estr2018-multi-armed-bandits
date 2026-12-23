@@ -1,0 +1,517 @@
+% !TEX root = report_with_repo.tex
+\PassOptionsToPackage{numbers,sort&compress}{natbib}
+\usepackage[preprint]{neurips_2026}
+
+\makeatletter
+\renewcommand{\@noticestring}{ESTR2018: Probability for Engineers --- Course Project Report, The Chinese University of Hong Kong.}
+\makeatother
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{nicefrac}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage[colorlinks=true,linkcolor=cuNavy,citecolor=cuTeal,urlcolor=cuTeal]{hyperref}
+
+\definecolor{cuNavy}{HTML}{18344B}
+\definecolor{cuTeal}{HTML}{007F86}
+
+\title{Multi-Armed Bandits: Exploration, Exploitation, and Regret}
+
+\author{%
+  [Student dasdaull Name]%
+  \ifshowrepo\thanks{Code, preprocessing scripts, unit tests, saved outputs, and reproducible Jupyter notebook: \url{https://github.com/Cinnoline/estr2018-multi-armed-bandits}.}\fi \\
+  Student ID: [SID 1] \\
+  The Chinese University of Hong Kong \\
+  \texttt{[email1@link.cuhk.edu.hk]}
+  \And
+  [Student 2 Full Name] \\
+  Student ID: [SID 2] \\
+  The Chinese University of Hong Kong \\
+  \texttt{[email2@link.cuhk.edu.hk]}
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+  We study exploration, probability estimation, confidence bounds, Bayesian updating, and cumulative pseudo-regret in a stationary Bernoulli bandit calibrated to empirical click-through rates (CTRs) from the Open Bandit Dataset (OBD; campaign \texttt{all}, \texttt{random} policy, position~2; eight arms spanning $0.081\%$--$1.024\%$, top gap $\Delta_{\min}=0.474$ pp). Across five coordinated experiments E1--E5 ($M=500$, $T=100{,}000$), untuned $\operatorname{Beta}(1,1)$ Thompson Sampling attains mean pseudo-regret $67.62$, outperforming fixed $\epsilon=0.10$ ($123.65$), decreasing $\epsilon$-greedy ($75.62$, heavy tail), and canonical UCB1 ($593.12$, near Random at $634.98$). Diagnosing UCB1 shows its distribution-free Hoeffding radius ($c=\sqrt{2}$, variance proxy $1/4$) creates relative bonus advantages offsetting the tiny CTR gap. Parameterized $c$-UCB ($\widehat{\mu}_i+c\sqrt{\ln t/N_i}$) cuts mean regret by 20 times to $29.34$ at $c=0.05$ ($95.4\%$ best-arm pulls), while revealing bimodal lock-in for $c\le 0.03$. Two-arm gap tests show larger gaps can raise UCB1 regret ($R_T=\Delta N_{\mathrm{sub}}$) despite fewer errors, and nested bootstrap confirms robustness under historical CTR uncertainty.
+\end{abstract}
+
+\section{Introduction and problem formulation}
+
+Online recommenders must repeatedly select among uncertain items while observing binary click feedback only for the chosen item, inducing the \textbf{exploration--exploitation trade-off} \cite{sutton2018,lattimore2020}. Unlike synthetic benchmarks with high probabilities ($0.3$--$0.6$) and wide gaps ($\Delta\ge 0.1$), real website CTRs lie below $1\%$, making rewards sparse and gaps tiny. We investigate three questions: (\textbf{RQ1}) How do classical policies and $c$-UCB perform under sparse empirical CTRs? (\textbf{RQ2}) How do exploration parameters and two-arm gaps govern identification accuracy, regret, and lock-in risk? (\textbf{RQ3}) How sensitive are arm rankings and policy comparisons to historical CTR uncertainty? Section~2 presents probability theory and algorithms; Section~3 details the five-experiment structure (Table~\ref{tab:roadmap}) and E1/E5 results; Section~4 covers E2--E4; Section~5 concludes; Appendix~A supplies additional numerical tables.
+
+\paragraph{Stationary Bernoulli model and pseudo-regret.}
+Let $\widehat{\boldsymbol{p}}=(\widehat{p}_1,\dots,\widehat{p}_K)$ be fixed probabilities calibrated from historical click ratios $\widehat{p}_i=s_i/n_i$. For each arm $i\in\{1,\dots,K\}$, let $X_{i,1},X_{i,2},\dots\overset{\mathrm{i.i.d.}}{\sim}\operatorname{Bernoulli}(\widehat{p}_i)$ be independent reward stacks. At round $t\in\{1,\dots,T\}$, a policy selects $A_t$ using only history $\mathcal{H}_{t-1}=\{(A_u,Y_u)\}_{u=1}^{t-1}$ and observes $Y_t\sim\operatorname{Bernoulli}(\widehat{p}_{A_t})$, never seeing $\widehat{\boldsymbol{p}}$. Define $\widehat{p}^*=\max_i\widehat{p}_i$, gaps $\Delta_i=\widehat{p}^*-\widehat{p}_i$, pull counts $N_i(t)=\sum_{u=1}^t\mathbf{1}\{A_u=i\}$, and empirical means $\widehat{\mu}_{i,n}=n^{-1}\sum_{s=1}^n X_{i,s}$. By conditional independence and total expectation, $\mathbb{E}[Y_t\mid\mathcal{H}_{t-1},A_t]=\widehat{p}_{A_t}$ and $\mathbb{E}[Y_t]=\sum_{i=1}^K \widehat{p}_i\Pr(A_t=i)$. Cumulative \emph{pseudo-regret} is
+\begin{equation}
+  R_T = \sum_{t=1}^T(\widehat{p}^* - \widehat{p}_{A_t}) = \sum_{i=1}^K \Delta_i N_i(T), \qquad
+  \mathbb{E}[R_T] = \sum_{i=1}^K \Delta_i \mathbb{E}[N_i(T)].
+  \label{eq:regret}
+\end{equation}
+Regrouping rounds by chosen arm yields the count identity \cite{lattimore2020}. Pseudo-regret is nonnegative and random only through actions, distinct from realized loss $L_T = T\widehat{p}^* - \sum_{t=1}^T Y_t = R_T - \sum_{t=1}^T(Y_t-\widehat{p}_{A_t})$, which adds reward noise and can be negative although $\mathbb{E}[L_T]=\mathbb{E}[R_T]$.
+
+\paragraph{Real-data OBD calibration.}
+We download the raw Open Bandit Dataset \cite{saito2020} CSV (\texttt{random/all/all.csv}; $1{,}374{,}327$ impressions, Nov 24--30, 2019; 80 items 0--79) from Hugging Face at \url{https://huggingface.co/datasets/zozonext/open-bandit/blob/main/random/all/all.csv}. Retaining raw recommendation position~2 ($458{,}158$ impressions, $1{,}590$ clicks; 79 eligible items with $\ge 1{,}000$ impressions and $\ge 5$ clicks; Appendix Table~\ref{tab:pos}), eight distinct items nearest eight evenly spaced empirical-CTR quantiles yield $45{,}505$ impressions and $176$ clicks (Table~\ref{tab:arms}, Figure~\ref{fig:arms}). Generating fresh $\operatorname{Bernoulli}(\widehat{p}_i)$ rewards equals independent sampling with replacement from historical clicks, supporting $T=100{,}000$ without horizon exhaustion. This is a stationary data-calibrated simulation, not historical replay with data consumption.
+
+\begin{table}[t]
+  \caption{Eight selected OBD arms at position~2 ($45{,}505$ impressions, $176$ clicks; best arm Item~60, $\widehat{p}^*=1.02365\%$, $\Delta_{\min}=0.47429$ pp). Marginal 95\% Wilson intervals omit post-selection adjustment.}
+  \label{tab:arms}
+  \centering
+  \scriptsize
+  \setlength{\tabcolsep}{5.5pt}
+  \renewcommand{\arraystretch}{0.95}
+  \begin{tabular}{@{}rrrrrrr@{}}
+    \toprule
+    Item ID      & Impressions $n_i$ & Clicks $s_i$ & Empirical CTR $\widehat{p}_i$ (\%) & 95\% Wilson CI (\%)     & Rel.\ SE (\%) & Gap $\Delta_i$ (pp) \\
+    \midrule
+    71           & 6,145             & 5            & 0.0814                             & [0.035, 0.190]          & 44.7          & 0.9423              \\
+    74           & 5,509             & 7            & 0.1271                             & [0.062, 0.262]          & 37.8          & 0.8966              \\
+    16           & 5,886             & 13           & 0.2209                             & [0.129, 0.378]          & 27.7          & 0.8028              \\
+    76           & 5,308             & 15           & 0.2826                             & [0.171, 0.466]          & 25.8          & 0.7411              \\
+    53           & 5,660             & 21           & 0.3710                             & [0.243, 0.567]          & 21.8          & 0.6526              \\
+    37           & 5,506             & 25           & 0.4541                             & [0.308, 0.669]          & 20.0          & 0.5696              \\
+    47           & 5,825             & 32           & 0.5494                             & [0.389, 0.774]          & 17.6          & 0.4743              \\
+    \textbf{60*} & \textbf{5,666}    & \textbf{58}  & \textbf{1.0236}                    & \textbf{[0.793, 1.321]} & \textbf{13.1} & \textbf{0.0000}     \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.84\linewidth]{figures/fig1_ctr_wilson.pdf}
+  \caption{Empirical CTRs and marginal 95\% Wilson CIs for the eight OBD arms: weaker items overlap, while Item~60 separates from Item~47 by $\Delta_{\min}=0.474$ pp despite scarce clicks (5--58/arm).}
+  \label{fig:arms}
+\end{figure}
+
+\section{Probabilistic foundations and bandit algorithms}
+
+All policies begin by sampling each arm once in a random order during the first K rounds (\(t = 1, \dots, K\)), and subsequently break any empirical ties uniformly at random.
+
+\paragraph{Hoeffding's inequality and canonical UCB1.}
+For $n$ \emph{fixed}-size i.i.d.\ rewards in $[0,1]$, Hoeffding's inequality gives
+\begin{equation}
+  \Pr(|\widehat{\mu}_{i,n}-\widehat{p}_i|\ge \eta)\le 2e^{-2n\eta^2}, \qquad
+  r(n,\delta)=\sqrt{\frac{\ln(2/\delta)}{2n}}.
+  \label{eq:hoeffding}
+\end{equation}
+Separating two arms differing by $\Delta$ with fixed-sample error at most $\delta$ requires, sufficiently, $n\ge (2/\Delta^2)\ln(4/\delta)$ samples per arm, explaining why small gaps ($\Delta\approx 0.005$) demand large evidence. Setting the one-sided tail $e^{-2nr^2}=t^{-4}$ gives radius $r=\sqrt{2\ln(t)/n}$ and canonical \textbf{UCB1} \cite{auer2002}:
+\begin{equation}
+  A_t \in \arg\max_i \left\{ \widehat{\mu}_{i,N_i(t-1)} + \sqrt{\frac{2\ln t}{N_i(t-1)}} \right\}.
+  \label{eq:ucb1}
+\end{equation}
+Because $N_i(t-1)$ is adaptive, conditioning on $N_i(t-1)=n$ need not preserve fixed-$n$ bounds; unioning concentration over the i.i.d.\ stacks for $n\le t$ bounds two-sided round-$t$ failure by $2Kt^{-3}$, summable in $t$ \cite{lattimore2020,bubeck2012} (an anytime simultaneous bound across all $i,n$ uses $r_{\mathrm{all}}=\sqrt{\ln(\pi^2Kn^2/(3\delta))/(2n)}$). For stationary $[0,1]$ rewards, Theorem~1 of \cite{auer2002} gives
+\begin{equation}
+  \mathbb{E}[R_T] \le 8\sum_{\Delta_i>0}\frac{\ln T}{\Delta_i} + \left(1+\frac{\pi^2}{3}\right)\sum_{i=1}^K \Delta_i.
+  \label{eq:auer}
+\end{equation}
+Crucially, Hoeffding is distribution-free on $[0,1]$: it uses the worst-case variance proxy $\sigma_{\max}^2=1/4$, ignoring actual Bernoulli variance $\widehat{p}_i(1-\widehat{p}_i)$.
+
+\paragraph{Parameterized $c$-UCB for low-CTR variance.}
+Following Sutton and Barto \cite{sutton2018}, we scale the bonus by $c>0$:
+\begin{equation}
+  A_t \in \arg\max_i \left\{ \widehat{\mu}_{i,N_i(t-1)} + c\sqrt{\frac{\ln t}{N_i(t-1)}} \right\}.
+  \label{eq:cucb}
+\end{equation}
+Setting $c=\sqrt{2}\approx 1.4142$ recovers canonical UCB1 (equivalently $\alpha=2c^2$ in $\alpha$-UCB \cite{bubeck2012}). We call this rule \textbf{$c$-UCB} to distinguish it strictly from Auer et al.'s \emph{UCB1-Tuned} \cite{auer2002}, which inserts an empirical variance estimate inside the square root. On our OBD arms, variances $\widehat{p}_i(1-\widehat{p}_i)$ fall within $[0.00081,0.01013]$, which is $25$--$308$ times smaller than $1/4$; matching the standard-deviation ratio $2\sqrt{\widehat{p}_i(1-\widehat{p}_i)}\in[0.057,0.201]$ places the natural scale near $c\approx 0.05$--$0.20$. Conversely, reducing $c$ sacrifices worst-case $[0,1]$ Hoeffding guarantees: overly small $c$ risks premature lock-in to a suboptimal arm after early zero-click streaks on the optimum.
+
+\paragraph{Bayesian posterior sampling (Thompson Sampling).}
+Independent conjugate priors $p_i\sim\operatorname{Beta}(\alpha_i,\beta_i)$ updated by Bernoulli clicks $s_i$ and non-clicks $f_i$ yield independent posteriors \cite{russo2018}
+\begin{equation}
+  p_i \mid \mathcal{H}_t \sim \operatorname{Beta}(\alpha_i + s_i,\; \beta_i + f_i).
+  \label{eq:beta}
+\end{equation}
+Starting from uniform $\operatorname{Beta}(1,1)$, Thompson Sampling draws one plausible mean $\theta_i\sim\operatorname{Beta}(1+s_i,1+f_i)$ per arm and plays $\arg\max_i\theta_i$. As non-clicks accumulate in $\beta_i$, posterior variance $\frac{\alpha\beta}{(\alpha+\beta)^2(\alpha+\beta+1)}$ automatically shrinks to the rare-click scale.
+
+\paragraph{Reference and $\epsilon$-greedy strategies (fixed and decreasing).}
+\textbf{Random} selects uniformly after initialization ($\mathbb{E}[R_T]=T\sum_i\Delta_i/K=634.90$ at $T=100{,}000$). \textbf{Fixed $\epsilon$-greedy} explores uniformly over all $K$ arms with probability $\epsilon$ and otherwise plays $\arg\max_i\widehat{\mu}_i$; ongoing random pulls impose a linear lower bound of $\frac{\epsilon}{K}\sum_i\Delta_i$ per post-init round ($63.49$ clicks for $\epsilon=0.10$) and cap optimal selection at $1-\epsilon+\epsilon/K$ ($0.9125$ for $K=8$, $0.95$ for $K=2$). \textbf{Decreasing $\epsilon$-greedy} replaces constant $\epsilon$ with a round-dependent schedule inspired by Auer et al.'s $\epsilon_n$-greedy rule \cite{auer2002}:
+\begin{equation}
+  \epsilon_t = \min\!\left(1,\; \frac{c_{\mathrm{d}}K}{t}\right),
+  \label{eq:dec_eps}
+\end{equation}
+where $t$ is the current round, $K$ is the number of arms (scaling exploration with action-space size), and $c_{\mathrm{d}}>0$ is a decay constant (subscript $\mathrm{d}$ distinguishes it from $c$-UCB's $c$). Capping by $\min(1,\cdot)$ creates two phases: (i) when $t\le c_{\mathrm{d}}K$, $\epsilon_t=1$ (pure uniform exploration, averaging $\approx c_{\mathrm{d}}$ random pulls per arm); (ii) for $t>c_{\mathrm{d}}K$, $\epsilon_t=c_{\mathrm{d}}K/t$ decays harmonically as $1/t$, so expected total random pulls grow only logarithmically as $\sum_{t=1}^T\epsilon_t\approx c_{\mathrm{d}}K\bigl(1+\ln\frac{T}{c_{\mathrm{d}}K}\bigr)$ (e.g., $\approx 4{,}663$ pulls at $c_{\mathrm{d}}=100, K=8, T=100\text{k}$). Because theoretical logarithmic regret requires $c_{\mathrm{d}}\propto 1/\Delta_{\min}^2$, an arbitrary small $c_{\mathrm{d}}$ can shut down exploration overly early and lock onto a weak arm.
+
+\section{Project experimental structure, E1 comparison, and \texorpdfstring{$c$-UCB}{c-UCB} (E5)}
+
+\subsection{Experimental architecture and protocol}
+Table~\ref{tab:roadmap} summarizes the five coordinated experiments (E1--E5) linking RQ1--RQ3 on the shared OBD environment. E1, E2, E3, and E5 each run $M=500$ replications over $T=100{,}000$ rounds (master seed \texttt{20182760}, SHA-256 per-policy seeds, separated policy/reward RNGs), asserting \eqref{eq:regret} within $10^{-7}$. We report pointwise approximate 95\% $t$-CIs alongside SD, median, and $q_{95}$ to capture lock-in tails.%
+\ifshowrepo
+  ~Code and notebook: \url{https://github.com/Cinnoline/estr2018-multi-armed-bandits}.
+\fi
+
+\begin{table}[t]
+  \caption{Project experimental architecture (E1--E5, plus E1-long) sharing OBD position-2 arms (Table~\ref{tab:arms}) and SHA-256 seeds.}
+  \label{tab:roadmap}
+  \centering
+  \scriptsize
+  \setlength{\tabcolsep}{2.6pt}
+  \renewcommand{\arraystretch}{0.92}
+  \begin{tabular}{@{}llll@{}}
+    \toprule
+    Experiment       & Research focus          & Environment\ ($K$)  & Policies / Swept parameters                                                          \\
+    \midrule
+    \textbf{E1}      & Core comparison (RQ1)   & 8 OBD arms          & Random, $\epsilon=0.1$, dec.\ $c_{\mathrm{d}}=100$, UCB1, Thompson Sampling          \\
+    \textbf{E1-long} & E1 long horizon (RQ1)   & 8 OBD arms          & UCB1, $\epsilon=0.1$, Thompson Sampling, $c$-UCB ($c=0.05$)                          \\
+    \textbf{E2}      & Exploration sweep (RQ2) & 8 OBD arms          & Fixed $\epsilon\in\{0,0.01,0.03,0.1,0.2\}$; dec.\ $c_{\mathrm{d}}\in\{10,100,1000\}$ \\
+    \textbf{E3}      & Reward-gap test (RQ2)   & 3 pairs ($K\!=\!2$) & $(60,47),(60,37),(60,71)$; E1 core + $c$-UCB ($0.05,0.1$)                            \\
+    \textbf{E4}      & CTR bootstrap (RQ3)     & 8 OBD arms          & 20k binom.; $\epsilon=0.10$, UCB1, Thompson Sampling, $c$-UCB ($0.05,0.1$)           \\
+    \textbf{E5}      & Scaled $c$-UCB (RQ1--2) & 8 OBD arms          & $c\in\{0.01,0.02,0.03,0.05,0.1,0.2,0.5,1,\sqrt{2}\}$ vs.\ E1                         \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.85\linewidth]{figures/fig2_main_and_cucb.pdf}
+  \caption{\textbf{(a)} Mean cumulative pseudo-regret with pointwise 95\% $t$-CI bands across E1 and $c$-UCB ($M=500$, $T=100{,}000$). \textbf{(b)} E5 $c$-UCB final regret vs.\ $\log c$: U-shaped trade-off between lock-in ($c\le 0.03$) and over-exploration ($c=\sqrt{2}$).}
+  \label{fig:main_cucb}
+\end{figure}
+
+\begin{table}[t]
+  \caption{E1 and E5 final metrics ($T=100{,}000$, $M=500$, 8 OBD arms). ``Arm-60'' is cumulative best-arm share; ``Late Opt'' is final-10\% share. E5 ($c=\sqrt{2}$) matches E1 UCB1 within Monte Carlo error.}
+  \label{tab:e1e5}
+  \centering
+  \scriptsize
+  \setlength{\tabcolsep}{3.6pt}
+  \renewcommand{\arraystretch}{0.92}
+  \begin{tabular}{@{}llrrrrrr@{}}
+    \toprule
+    Study & Policy                                       & Mean $R_{100k}$ [95\% $t$-CI] & SD             & Median         & $q_{95}$      & Arm-60 (\%)    & Late Opt (\%)  \\
+    \midrule
+    E1    & Random                                       & 634.98 [634.90, 635.06]       & 0.90           & 634.93         & 636.4         & 12.49          & 12.50          \\
+    E1    & Canonical UCB1 ($c=\sqrt{2}$)                & 593.12 [592.74, 593.49]       & 4.30           & 593.20         & 600.1         & 16.94          & 19.23          \\
+    E1    & Fixed $\epsilon=0.10$                        & 123.65 [115.44, 131.85]       & 93.39          & 82.80          & 346.0         & 80.52          & 89.80          \\
+    E1    & Decreasing $\epsilon$ ($c_{\mathrm{d}}=100$) & 75.62 [64.59, 86.64]          & 125.48         & 32.10          & 481.5         & 87.18          & 93.20          \\
+    E1    & Thompson Sampling ($\mathrm{Beta}(1,1)$)     & 67.62 [66.51, 68.73]          & 12.62          & 66.60          & 90.0          & 89.76          & 97.96          \\
+    \midrule
+    E5    & $c$-UCB ($c=0.01$)                           & 262.66 [238.99, 286.33]       & 269.40         & 69.42          & 652.8         & 51.66          & 53.00          \\
+    E5    & $c$-UCB ($c=0.02$)                           & 116.98 [99.61, 134.34]        & 197.58         & 9.29           & 496.4         & 77.10          & 79.96          \\
+    E5    & $c$-UCB ($c=0.03$)                           & 43.25 [34.33, 52.16]          & 101.48         & 11.69          & 189.9         & 92.18          & 95.95          \\
+    E5    & \textbf{$c$-UCB ($c=0.05$)}                  & \textbf{29.34 [27.67, 31.00]} & \textbf{18.96} & \textbf{24.70} & \textbf{53.9} & \textbf{95.42} & \textbf{99.56} \\
+    E5    & $c$-UCB ($c=0.10$)                           & 86.00 [84.76, 87.25]          & 14.15          & 84.04          & 109.6         & 87.03          & 96.96          \\
+    E5    & $c$-UCB ($c=0.20$)                           & 238.57 [236.53, 240.60]       & 23.17          & 237.48         & 280.5         & 64.53          & 84.17          \\
+    E5    & $c$-UCB ($c=0.50$)                           & 490.83 [489.54, 492.12]       & 14.69          & 490.36         & 515.5         & 29.44          & 39.51          \\
+    E5    & $c$-UCB ($c=1.00$)                           & 573.24 [572.67, 573.81]       & 6.48           & 573.30         & 584.1         & 19.22          & 22.74          \\
+    E5    & $c$-UCB ($c=\sqrt{2}$)                       & 593.45 [593.09, 593.81]       & 4.08           & 593.70         & 600.2         & 16.90          & 19.20          \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Main E1 findings and diagnosis of canonical UCB1}
+Table~\ref{tab:e1e5} and Figure~\ref{fig:main_cucb}(a) show a stark departure from high-CTR synthetic tests: canonical UCB1 incurs $593.12$ mean regret—only $6.6\%$ below Random ($634.98$)—and allocates just $16.94\%$ of pulls to Item~60 (Figure~\ref{fig:alloc_eps}(a)). UCB1 does \emph{not} fail because empirical means stay zero: at $T=100{,}000$, mean estimates for Items~47 and~60 ($0.005494$, $0.010244$) match the fitted CTRs. Instead, the decisive test is the \emph{index difference} $U_{47}-U_{60}=(\widehat{\mu}_{47}-\widehat{\mu}_{60})+(b_{47}-b_{60})$. Pulling Item~60 more shrinks its mean bonus to $0.03688$, while less-sampled Item~47 retains $0.04163$; the relative bonus advantage ($+0.004749$) cancels Item~60's mean lead ($+0.004750$), tying mean indices ($0.047127$ vs.\ $0.047128$) and spreading $10.7\%$--$13.3\%$ of pulls across weaker arms (Appendix Table~\ref{tab:ucb_run0}). A reproducible million-round extension of E1 (\textbf{E1-long}, $M=64$; Appendix Table~\ref{tab:long_horizon}, Figure~\ref{fig:app_long}) confirms UCB1 learns gradually ($R_T/T$: $0.00594\to 0.00488$; Arm-60 $16.9\%\to 29.8\%$, late $40.2\%$), whereas $\epsilon=0.10$ grows linearly ($718.66$), Thompson flattens ($96.89$, $99.80\%$ late), and $c$-UCB ($c=0.05$) reaches $34.03$ ($99.94\%$ late).
+
+Among untuned E1 policies, Thompson Sampling achieves the lowest mean regret ($67.62$), small spread (SD $12.62$, $q_{95}=90.0$), and $89.8\%$ Arm-60 share ($98.0\%$ late). Fixed $\epsilon=0.10$ starts faster ($5.05$ vs.\ $5.97$ at $T=1{,}000$; Appendix Table~\ref{tab:checkpoints}) but is overtaken near $t\approx 15{,}000$ as explicit exploration ($63.51$ clicks) accumulates linearly. Decreasing $\epsilon$ ($c_{\mathrm{d}}=100$) achieves a low median ($32.10$) and mean ($75.62$) yet suffers a heavy lock-in tail (SD $125.48$, $q_{95}=481.5$).
+
+\subsection{E5 (\texorpdfstring{$c$-UCB}{c-UCB}) results: closing the scale mismatch}
+Sweeping nine exploration coefficients $c\in[0.01,\sqrt{2}]$ (Table~\ref{tab:e1e5}, Figure~\ref{fig:main_cucb}(b)) exposes a sharp U-curve. Lowering $c$ from $\sqrt{2}$ to $0.10$ cuts mean regret by $85.5\%$ to $86.00$ (SD $14.15$, $97.0\%$ late optimal), already beating fixed $\epsilon=0.10$. At $c=0.05$, $c$-UCB attains mean regret $29.34$ (SD $18.96$, $q_{95}=53.9$), $95.4\%$ Arm-60 allocation, and $99.56\%$ late optimal (Figure~\ref{fig:alloc_eps}(a))—a $20$ times gain over canonical UCB1 and less than half Thompson Sampling's regret, adding just $1.83$ clicks from $50\text{k}$ to $100\text{k}$ (Appendix Table~\ref{tab:checkpoints}). Below $c=0.05$, however, bimodal lock-in appears: at $c=0.02$, the median drops to $9.29$, yet failed runs push the mean to $116.98$ (SD $197.58$, $q_{95}=496.4$). Thus $c=0.05$ excels specifically because it matches the $\le 1\%$ CTR scale, whereas $\operatorname{Beta}(1,1)$ Thompson Sampling delivers strong low-variance learning \emph{without} scale tuning.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.85\linewidth]{figures/fig3_allocation_and_eps.pdf}
+  \caption{\textbf{(a)} Mean arm allocation across all eight OBD items ($100{,}000$ rounds; E1 plus $c$-UCB at $c=0.05$). \textbf{(b)} E2 final regret (bars: mean $\pm$ 95\% CI; diamonds: median) across fixed $\epsilon$ and decreasing $\epsilon_t=\min(1,c_{\mathrm{d}}K/t)$.}
+  \label{fig:alloc_eps}
+\end{figure}
+
+\section{Sensitivity and robustness studies (E2, E3, and E4)}
+
+\paragraph{E2: Exploration-intensity sensitivity.}
+Across fixed $\epsilon\in\{0,0.01,0.03,0.10,0.20\}$ ($M=500$, $T=100{,}000$; Figure~\ref{fig:alloc_eps}(b), full metrics and curves in Appendix Table~\ref{tab:e2} and Figure~\ref{fig:app_curves}(b)), pure greedy ($\epsilon=0$) differs fundamentally from Random ($\epsilon=1$): it uses click feedback to reach Arm~60 in $34.9\%$ of pulls (mean regret $414.62$), yet suffers extreme lock-in dispersion (SD $325.67$, median $475.01$). Fixed $\epsilon=0.10$ minimizes fixed-$\epsilon$ mean regret ($123.28$), whereas $\epsilon=0.20$ ($156.61$) loses $126.90$ clicks to explicit exploration. Under $\epsilon_t=\min(1,c_{\mathrm{d}}K/t)$, $c_{\mathrm{d}}=10$ decays too fast (mean $257.54$, median $38.91$, SD $285.24$), $c_{\mathrm{d}}=100$ lowers mean regret ($78.93$, median $32.40$) with high dispersion (SD $126.56$), and $c_{\mathrm{d}}=1000$ over-explores early (mean $182.27$, SD $17.00$).
+
+\paragraph{E3: Two-arm reward-gap sensitivity.}
+We form three two-arm tuples $(\mathrm{arm}_1,\mathrm{arm}_2)=(\text{best},\text{competitor})$: $(60,47)$ ($\Delta=0.474\text{ pp}$), $(60,37)$ ($0.570\text{ pp}$), and $(60,71)$ ($0.942\text{ pp}$), where $R_T=\Delta N_{\mathrm{sub}}(T)$ (Figure~\ref{fig:gap_boot}(a)--(b), Appendix Table~\ref{tab:e3}; competitor variance also varies). Wider gaps cut errors: UCB1's $N_{\mathrm{sub}}$ drops ($39{,}295\to 30{,}251$; late optimal $65.1\%\to 76.5\%$), yet regret \emph{rises} ($186.37\to 285.05$) as higher error cost $\Delta$ outweighs fewer pulls. Fixed $\epsilon=0.10$ hits its $0.950$ ceiling ($33.56\to 48.86$). By contrast, Thompson ($13.56\to 7.56$) and scaled $c$-UCB—$c=0.05$ ($7.52\to 2.86$, $N_{\mathrm{sub}}$: $1{,}586\to 303$) and $c=0.10$ ($15.89\to 9.92$)—eliminate the reversal, cutting errors and regret monotonically.
+
+\paragraph{E4: Historical CTR uncertainty and nested bootstrap.}
+With only 5--58 clicks per arm, we separate historical noise from Monte Carlo noise via exact binary bootstrapping: $s_i^{(b)}\sim\operatorname{Binomial}(n_i,\widehat{p}_i)$, $p_i^{(b)}=s_i^{(b)}/n_i$. Over $20{,}000$ draws (conditional on the eight items), Item~60 wins $99.815\%$ of worlds (Item~47: $0.180\%$; Item~37: $0.005\%$; Appendix Table~\ref{tab:e4}). In nested comparisons ($B=20\times M=50$, $T=50{,}000$; Figure~\ref{fig:gap_boot}(c)), outer-world mean regret (95\% $t_{19}$ CI) is $28.54$ $[26.08,31.00]$ for $c$-UCB ($c=0.05$), $60.53$ $[58.64,62.42]$ for Thompson (lowest outer SD, $4.04$), $72.48$ $[69.83,75.12]$ for $c$-UCB ($c=0.10$), $76.64$ $[71.19,82.10]$ for $\epsilon=0.10$, and $296.00$ $[274.91,317.09]$ for UCB1; Thompson and $c$-UCB ($0.05,0.10$) beat UCB1 in $20/20$ worlds, and $c=0.05$ beats Thompson in $20/20$ ($c=0.10$: $0/20$).
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.83\linewidth]{figures/fig4_gap_and_bootstrap.pdf}
+  \caption{\textbf{(a)--(b)} E3 sensitivity on pairs $(\mathrm{arm}_1,\mathrm{arm}_2)\in\{(60,47),(60,37),(60,71)\}$ ($T=100{,}000$, $M=500$): wider $\Delta$ raises UCB1 regret ($R_T=\Delta N_{\mathrm{sub}}$), while TS and $c$-UCB ($0.05,0.10$) lower both. \textbf{(c)} E4 nested bootstrap ($B=20\times M=50$, $T=50{,}000$; orange = median, green = mean).}
+  \label{fig:gap_boot}
+\end{figure}
+
+\section{Limitations and conclusions}
+
+\paragraph{Limitations and probability layers.}
+Three uncertainty layers stay distinct: (i) Bernoulli reward noise, (ii) Monte Carlo mean error (pointwise $t$-CIs), and (iii) historical CTR error (Wilson CIs, conditional bootstrap). Our simulator assumes stationary i.i.d.\ draws conditional on the eight exploratorily chosen items; it omits post-selection adjustment, temporal/user dependence, offline replay, sliding-window UCB (built for non-stationary rewards), and informative Beta priors. All rankings are finite-horizon evidence on this benchmark, not asymptotic proofs.
+
+\paragraph{Conclusions.}
+Sparse real CTRs expose behaviors masked by high-CTR synthetic tests. Canonical UCB1 ($c=\sqrt{2}$) over-explores when $\widehat{p}_i(1-\widehat{p}_i)\ll 1/4$ because relative bonuses offset tiny CTR gaps. Parameterized $c$-UCB resolves this mismatch—cutting regret $20$ times to $29.34$ at $c=0.05$—but requires scale-specific tuning and risks lock-in for $c\le 0.03$. Among untuned policies, $\operatorname{Beta}(1,1)$ Thompson Sampling adapts posterior variance automatically to rare clicks, delivering low regret, tight dispersion, and consistent robustness across gaps and bootstrapped historical worlds.
+
+\clearpage
+{\small
+  \begin{thebibliography}{6}
+    \providecommand{\natexlab}[1]{#1}
+    \providecommand{\url}[1]{\texttt{#1}}
+    \expandafter\ifx\csname urlstyle\endcsname\relax
+      \providecommand{\doi}[1]{doi: #1}\else
+      \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+    \bibitem[Sutton and Barto(2018)]{sutton2018}
+    Richard~S. Sutton and Andrew~G. Barto.
+    \newblock \emph{Reinforcement Learning: An Introduction}.
+    \newblock MIT Press, 2 edition, 2018.
+    \newblock Chapter 2.
+
+    \bibitem[Lattimore and Szepesv{\'a}ri(2020)]{lattimore2020}
+    Tor Lattimore and Csaba Szepesv{\'a}ri.
+    \newblock \emph{Bandit Algorithms}.
+    \newblock Cambridge University Press, 2020.
+    \newblock \doi{10.1017/9781108571401}.
+
+    \bibitem[Saito et~al.(2020)Saito, Aihara, Matsutani, and Narita]{saito2020}
+    Yuta Saito, Shunsuke Aihara, Megumi Matsutani, and Yusuke Narita.
+    \newblock Open bandit dataset and pipeline: Towards realistic and reproducible
+    off-policy evaluation.
+    \newblock \emph{arXiv preprint arXiv:2008.07146}, 2020.
+
+    \bibitem[Auer et~al.(2002)Auer, Cesa-Bianchi, and Fischer]{auer2002}
+    Peter Auer, Nicol{\`o} Cesa-Bianchi, and Paul Fischer.
+    \newblock Finite-time analysis of the multiarmed bandit problem.
+    \newblock \emph{Machine Learning}, 47:\penalty0 235--256, 2002.
+    \newblock \doi{10.1023/A:1013689704352}.
+
+    \bibitem[Bubeck and Cesa-Bianchi(2012)]{bubeck2012}
+    S{\'e}bastien Bubeck and Nicol{\`o} Cesa-Bianchi.
+    \newblock Regret analysis of stochastic and nonstochastic multi-armed bandit
+    problems.
+    \newblock \emph{Foundations and Trends in Machine Learning}, 5\penalty0
+    (1):\penalty0 1--122, 2012.
+    \newblock \doi{10.1561/2200000024}.
+
+    \bibitem[Russo et~al.(2018)Russo, Van~Roy, Kazerouni, Osband, and Wen]{russo2018}
+    Daniel~J. Russo, Benjamin~Van Roy, Abbas Kazerouni, Ian Osband, and Zheng Wen.
+    \newblock A tutorial on {Thompson Sampling}.
+    \newblock \emph{Foundations and Trends in Machine Learning}, 11\penalty0
+    (1):\penalty0 1--96, 2018.
+    \newblock \doi{10.1561/2200000070}.
+
+  \end{thebibliography}
+}
+
+\appendix
+\renewcommand{\thetable}{A\arabic{table}}
+\renewcommand{\thefigure}{A\arabic{figure}}
+\renewcommand{\theHtable}{A\arabic{table}}
+\renewcommand{\theHfigure}{A\arabic{figure}}
+\setcounter{table}{0}
+\setcounter{figure}{0}
+
+\section{Additional numerical results}
+
+This brief appendix compiles supplementary numerical tables and learning curves referenced in the main text: horizon checkpoints and complete E2 metrics (Section~\ref{app:e2}), the million-round long-horizon cohort and UCB1 single-run index breakdown (Section~\ref{app:long}), and full E3, E4, and OBD position tables (Section~\ref{app:e3e4}).
+
+\subsection{Horizon checkpoints, learning curves, and full E2 metrics}
+\label{app:e2}
+
+Table~\ref{tab:checkpoints} tracks mean cumulative pseudo-regret across four horizons along the E1 and E5 trajectories, showing how fixed $\epsilon=0.10$ leads early ($T=1{,}000$) before being overtaken by $c$-UCB ($c=0.05$), decreasing $\epsilon$ ($c_{\mathrm{d}}=100$), and Thompson Sampling. Table~\ref{tab:e2} reports full E2 diagnostics separating explicit uniform-exploration loss from greedy exploitation errors, and Figure~\ref{fig:app_curves} displays the corresponding optimal-selection and fixed-$\epsilon$ curves.
+
+\begin{table}[!htbp]
+  \caption{Mean cumulative pseudo-regret at horizon checkpoints along the $M=500$ trajectories (E1 and E5; checkpoints within each policy share trajectories and are correlated).}
+  \label{tab:checkpoints}
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{6.0pt}
+  \begin{tabular}{@{}llrrrr@{}}
+    \toprule
+    Study & Policy                                       & $T=1{,}000$   & $T=10{,}000$   & $T=50{,}000$   & $T=100{,}000$  \\
+    \midrule
+    E1    & Random                                       & 6.35          & 63.50          & 317.49         & 634.98         \\
+    E1    & Canonical UCB1 ($c=\sqrt{2}$)                & 6.30          & 62.16          & 302.63         & 593.12         \\
+    E1    & Fixed $\epsilon=0.10$                        & 5.05          & 32.18          & 85.17          & 123.65         \\
+    E5    & $c$-UCB ($c=0.10$)                           & 5.71          & 37.54          & 72.43          & 86.00          \\
+    E1    & Decreasing $\epsilon$ ($c_{\mathrm{d}}=100$) & 6.30          & 27.78          & 54.91          & 75.62          \\
+    E1    & Thompson Sampling ($\mathrm{Beta}(1,1)$)     & 5.97          & 35.23          & 58.83          & 67.62          \\
+    E5    & \textbf{$c$-UCB ($c=0.05$)}                  & \textbf{5.22} & \textbf{21.40} & \textbf{27.51} & \textbf{29.34} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[!htbp]
+  \caption{Complete E2 exploration-intensity results ($T=100{,}000$, $M=500$, independent E2 seeds). ``Exp.\ Regret'' is pseudo-regret from the explicit uniform exploration branch; ``Greedy Err.'' counts post-initialization suboptimal greedy pulls.}
+  \label{tab:e2}
+  \centering
+  \scriptsize
+  \setlength{\tabcolsep}{3.4pt}
+  \begin{tabular}{@{}lrrrrrrr@{}}
+    \toprule
+    Setting                          & Mean $R_{100k}$ [95\% $t$-CI] & SD     & Median & Late Opt (\%) & Exp.\ Pulls & Exp.\ Regret & Greedy Err. \\
+    \midrule
+    Fixed $\epsilon=0.00$            & 414.62 [386.00, 443.23]       & 325.67 & 475.01 & 35.00         & 0.0         & 0.00         & 65,049.9    \\
+    Fixed $\epsilon=0.01$            & 260.04 [238.16, 281.92]       & 249.02 & 193.71 & 68.79         & 999.7       & 6.35         & 43,410.8    \\
+    Fixed $\epsilon=0.03$            & 168.24 [152.02, 184.46]       & 184.58 & 80.32  & 86.11         & 3,000.2     & 19.05        & 26,342.5    \\
+    Fixed $\epsilon=0.10$            & 123.28 [114.70, 131.86]       & 97.69  & 85.42  & 89.18         & 9,997.3     & 63.47        & 10,610.6    \\
+    Fixed $\epsilon=0.20$            & 156.61 [152.39, 160.83]       & 47.99  & 138.09 & 82.50         & 19,989.1    & 126.90       & 5,289.3     \\
+    \midrule
+    Decreasing $c_{\mathrm{d}}=10$   & 257.54 [232.47, 282.60]       & 285.24 & 38.91  & 60.04         & 641.0       & 4.07         & 43,088.2    \\
+    Decreasing $c_{\mathrm{d}}=100$  & 78.93 [67.81, 90.06]          & 126.56 & 32.40  & 92.52         & 4,651.5     & 29.52        & 9,466.7     \\
+    Decreasing $c_{\mathrm{d}}=1000$ & 182.27 [180.78, 183.77]       & 17.00  & 179.37 & 92.64         & 28,201.1    & 179.08       & 634.6       \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.96\linewidth]{figures/figA1_appendix_curves.pdf}
+  \caption{\textbf{(a)} Disjoint-window optimal-arm selection across E1 baselines and E5 $c$-UCB ($M=500$, 95\% $t$-CI bands). \textbf{(b)} E2 fixed-$\epsilon$ cumulative pseudo-regret trajectories over $100{,}000$ rounds.}
+  \label{fig:app_curves}
+\end{figure}
+
+\subsection{E1-long extension (\texorpdfstring{$T=1{,}000{,}000$}{T=1,000,000}) and UCB1 endpoint bonus table}
+\label{app:long}
+
+Table~\ref{tab:long_horizon} and Figure~\ref{fig:app_long} report the reproducible \textbf{E1-long} extension of E1 (script \texttt{long\_horizon.py}, $M=64$, $T=1{,}000{,}000$ on the eight OBD arms). Table~\ref{tab:ucb_run0} shows the exact saved state of E1 UCB1 replication~0 at $T=100{,}000$ evaluated at $t=100{,}001$, illustrating how Item~47's bonus advantage ($+0.004243$) reverses Item~60's empirical-mean lead ($+0.004230$).
+
+\begin{table}[!htbp]
+  \caption{Reproducible E1-long cohort ($M=64$, $T\le 1{,}000{,}000$, extension of E1) on the eight OBD arms. Final-10\% optimal selection at $1\text{M}$ is $40.17\%$ [39.54\%, 40.79\%] for UCB1, $91.25\%$ [91.23\%, 91.27\%] for $\epsilon=0.10$, $99.80\%$ [99.77\%, 99.82\%] for Thompson Sampling, and $99.94\%$ [99.90\%, 99.99\%] for $c$-UCB ($c=0.05$).}
+  \label{tab:long_horizon}
+  \centering
+  \scriptsize
+  \setlength{\tabcolsep}{3.4pt}
+  \begin{tabular}{@{}rlrrrrr@{}}
+    \toprule
+    Horizon $T$ & Policy                & Mean $R_T$ [95\% $t$-CI]      & $R_T/T$  & Arm-60 (\%) & Bonus (Item 47) & Bonus (Item 60) \\
+    \midrule
+    100,000     & UCB1 ($c=\sqrt{2}$)   & 593.56 [592.47, 594.65]       & 0.005936 & 16.87       & 0.04168         & 0.03696         \\
+    200,000     & UCB1 ($c=\sqrt{2}$)   & 1,150.39 [1,148.27, 1,152.50] & 0.005752 & 18.99       & 0.03012         & 0.02536         \\
+    300,000     & UCB1 ($c=\sqrt{2}$)   & 1,682.55 [1,679.33, 1,685.78] & 0.005609 & 20.68       & 0.02489         & 0.02017         \\
+    500,000     & UCB1 ($c=\sqrt{2}$)   & 2,684.14 [2,678.58, 2,689.70] & 0.005368 & 23.59       & 0.01959         & 0.01492         \\
+    1,000,000   & UCB1 ($c=\sqrt{2}$)   & 4,880.03 [4,870.28, 4,889.78] & 0.004880 & 29.78       & 0.01431         & 0.00963         \\
+    \midrule
+    100,000     & Fixed $\epsilon=0.10$ & 146.07 [117.78, 174.37]       & 0.001461 & 76.88       & ---             & ---             \\
+    300,000     & Fixed $\epsilon=0.10$ & 274.13 [244.65, 303.62]       & 0.000914 & 86.40       & ---             & ---             \\
+    1,000,000   & Fixed $\epsilon=0.10$ & 718.66 [689.13, 748.19]       & 0.000719 & 89.79       & ---             & ---             \\
+    \midrule
+    100,000     & Thompson Sampling     & 67.67 [64.88, 70.45]          & 0.000677 & 89.77       & ---             & ---             \\
+    300,000     & Thompson Sampling     & 81.87 [78.94, 84.80]          & 0.000273 & 95.85       & ---             & ---             \\
+    1,000,000   & Thompson Sampling     & 96.89 [93.71, 100.08]         & 0.000097 & 98.52       & ---             & ---             \\
+    \midrule
+    100,000     & $c$-UCB ($c=0.05$)    & 27.61 [24.66, 30.55]          & 0.000276 & 95.77       & 0.00660         & 0.00055         \\
+    300,000     & $c$-UCB ($c=0.05$)    & 31.12 [28.19, 34.04]          & 0.000104 & 98.41       & 0.00646         & 0.00033         \\
+    1,000,000   & $c$-UCB ($c=0.05$)    & 34.03 [31.25, 36.80]          & 0.000034 & 99.48       & 0.00625         & 0.00019         \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.96\linewidth]{figures/figA2_long_horizon.pdf}
+  \caption{Reproducible E1-long cohort ($T=1{,}000{,}000$, $M=64$, 95\% $t$-CI bands): \textbf{(a)} cumulative pseudo-regret on a log scale contrasting canonical UCB1, linear fixed $\epsilon=0.10$, Thompson Sampling, and $c$-UCB ($c=0.05$); \textbf{(b)} disjoint-window optimal selection confirming UCB1's gradual learning ($16.9\%\to 40.2\%$ late) and $\epsilon=0.10$'s $91.25\%$ ceiling.}
+  \label{fig:app_long}
+\end{figure}
+
+\begin{table}[!htbp]
+  \caption{Saved E1 canonical UCB1 endpoint state (replication~0, $T=100{,}000$, next-round bonus at $t=100{,}001$). Although Item~60 leads in empirical mean ($0.010199$ vs.\ $0.005969$), Item~47 attains the highest UCB index ($0.047164 > 0.047150$).}
+  \label{tab:ucb_run0}
+  \centering
+  \scriptsize
+  \setlength{\tabcolsep}{4.5pt}
+  \begin{tabular}{@{}rrrrrrrrr@{}}
+    \toprule
+    Item ID                          & 71       & 74       & 16       & 76       & 53       & 37       & \textbf{47}       & 60*      \\
+    \midrule
+    Pulls $N_i$                      & 10,736   & 11,026   & 11,353   & 11,716   & 12,231   & 12,505   & \textbf{13,569}   & 16,864   \\
+    Clicks $s_i$                     & 9        & 16       & 24       & 33       & 46       & 53       & \textbf{81}       & 172      \\
+    Empirical mean $\widehat{\mu}_i$ & 0.000838 & 0.001451 & 0.002114 & 0.002817 & 0.003761 & 0.004238 & \textbf{0.005969} & 0.010199 \\
+    UCB1 bonus $b_i$                 & 0.046311 & 0.045698 & 0.045035 & 0.044332 & 0.043389 & 0.042911 & \textbf{0.041194} & 0.036951 \\
+    Total index $U_i$                & 0.047150 & 0.047149 & 0.047149 & 0.047149 & 0.047150 & 0.047149 & \textbf{0.047164} & 0.047150 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Complete E3 gap-sensitivity, E4 bootstrap, and OBD position tables}
+\label{app:e3e4}
+
+Tables~\ref{tab:e3}--\ref{tab:pos} document the complete numerical tables for E3, E4, and the position-level OBD aggregation.
+
+\begin{table}[!htbp]
+  \caption{Complete E3 two-arm reward-gap sensitivity results ($T=100{,}000$, $M=500$). Pairs are listed as $(\mathrm{arm}_1,\mathrm{arm}_2)=(\text{best arm},\text{competing arm})$.}
+  \label{tab:e3}
+  \centering
+  \scriptsize
+  \setlength{\tabcolsep}{3.8pt}
+  \begin{tabular}{@{}lrlrrrr@{}}
+    \toprule
+    Pair $(\mathrm{arm}_1,\mathrm{arm}_2)$ & Gap $\Delta$ (pp) & Policy                      & Mean $R_{100k}$ [95\% $t$-CI] & SD             & Suboptimal pulls $N_{\mathrm{sub}}$ & Late Opt (\%)  \\
+    \midrule
+    $(60, 47)$                             & 0.4743            & Random                      & 237.19 [237.13, 237.25]       & 0.70           & 50,009.1                            & 49.96          \\
+    $(60, 47)$                             & 0.4743            & Fixed $\epsilon=0.10$       & 33.56 [31.40, 35.72]          & 24.57          & 7,076.6                             & 95.01          \\
+    $(60, 47)$                             & 0.4743            & UCB1 ($c=\sqrt{2}$)         & 186.37 [185.90, 186.85]       & 5.38           & 39,294.8                            & 65.13          \\
+    $(60, 47)$                             & 0.4743            & $c$-UCB ($c=0.10$)          & 15.89 [15.22, 16.55]          & 7.57           & 3,349.2                             & 99.19          \\
+    $(60, 47)$                             & 0.4743            & Thompson Sampling           & 13.56 [12.74, 14.38]          & 9.33           & 2,858.7                             & 99.44          \\
+    $(60, 47)$                             & 0.4743            & \textbf{$c$-UCB ($c=0.05$)} & \textbf{7.52 [5.95, 9.09]}    & \textbf{17.89} & \textbf{1,585.8}                    & \textbf{99.89} \\
+    \midrule
+    $(60, 37)$                             & 0.5696            & Random                      & 284.72 [284.63, 284.80]       & 0.94           & 49,985.1                            & 50.02          \\
+    $(60, 37)$                             & 0.5696            & Fixed $\epsilon=0.10$       & 36.27 [34.43, 38.11]          & 20.93          & 6,367.8                             & 95.00          \\
+    $(60, 37)$                             & 0.5696            & UCB1 ($c=\sqrt{2}$)         & 212.57 [212.00, 213.14]       & 6.49           & 37,319.9                            & 67.68          \\
+    $(60, 37)$                             & 0.5696            & $c$-UCB ($c=0.10$)          & 14.49 [13.96, 15.03]          & 6.14           & 2,544.7                             & 99.43          \\
+    $(60, 37)$                             & 0.5696            & Thompson Sampling           & 11.76 [11.24, 12.28]          & 5.87           & 2,064.7                             & 99.63          \\
+    $(60, 37)$                             & 0.5696            & \textbf{$c$-UCB ($c=0.05$)} & \textbf{4.93 [4.49, 5.37]}    & \textbf{5.03}  & \textbf{866.1}                      & \textbf{99.90} \\
+    \midrule
+    $(60, 71)$                             & 0.9423            & Random                      & 471.20 [471.07, 471.34]       & 1.51           & 50,006.6                            & 50.00          \\
+    $(60, 71)$                             & 0.9423            & Fixed $\epsilon=0.10$       & 48.86 [48.37, 49.35]          & 5.58           & 5,185.1                             & 95.02          \\
+    $(60, 71)$                             & 0.9423            & UCB1 ($c=\sqrt{2}$)         & 285.05 [284.48, 285.62]       & 6.46           & 30,251.0                            & 76.48          \\
+    $(60, 71)$                             & 0.9423            & $c$-UCB ($c=0.10$)          & 9.92 [9.77, 10.08]            & 1.72           & 1,053.2                             & 99.83          \\
+    $(60, 71)$                             & 0.9423            & Thompson Sampling           & 7.56 [7.41, 7.71]             & 1.73           & 802.5                               & 99.88          \\
+    $(60, 71)$                             & 0.9423            & \textbf{$c$-UCB ($c=0.05$)} & \textbf{2.86 [2.77, 2.94]}    & \textbf{0.95}  & \textbf{303.2}                      & \textbf{99.97} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[!htbp]
+  \caption{E4 bootstrap CTR diagnostics ($20{,}000$ binomial draws) and nested policy comparison ($B=20$ outer worlds $\times M=50$ inner runs, $T=50{,}000$).}
+  \label{tab:e4}
+  \centering
+  \scriptsize
+  \setlength{\tabcolsep}{2.2pt}
+  \begin{tabular}{@{}rrrrrrrrr@{}}
+    \toprule
+    \multicolumn{9}{c}{\textbf{(a) 20,000-draw within-selection bootstrap CTR quantiles [2.5\%, 97.5\%] (\%) and best-arm frequency (\%)}}                                     \\
+    \midrule
+    Item ID          & 71            & 74            & 16            & 76            & 53            & 37            & 47            & \textbf{60*}           \\
+    95\% Boot.\ CTR  & [0.016,0.163] & [0.036,0.236] & [0.102,0.357] & [0.151,0.433] & [0.230,0.530] & [0.291,0.636] & [0.378,0.738] & \textbf{[0.777,1.288]} \\
+    Best freq.\ (\%) & 0.000         & 0.000         & 0.000         & 0.000         & 0.000         & 0.005         & 0.180         & \textbf{99.815}        \\
+    \bottomrule
+  \end{tabular}
+  \vspace{4pt}
+
+  \setlength{\tabcolsep}{4.2pt}
+
+  \begin{tabular}{@{}lrrr@{}}
+    \toprule
+    \multicolumn{4}{c}{\textbf{(b) Nested outer-world conditional mean regret ($B=20$ outer worlds $\times M=50$, $T=50{,}000$)}}       \\
+    \midrule
+    Policy                                   & Mean over 20 outer means & Approx.\ 95\% $t_{19}$ CI & Outer quantiles (5\%, 50\%, 95\%) \\
+    \midrule
+    Canonical UCB1 ($c=\sqrt{2}$)            & 296.00                   & [274.91, 317.09]          & (232.41, 292.07, 389.35)          \\
+    Fixed $\epsilon=0.10$                    & 76.64                    & [71.19, 82.10]            & (60.33, 77.98, 93.63)             \\
+    $c$-UCB ($c=0.10$)                       & 72.48                    & [69.83, 75.12]            & (60.78, 73.54, 79.54)             \\
+    Thompson Sampling ($\mathrm{Beta}(1,1)$) & 60.53                    & [58.64, 62.42]            & (55.25, 59.48, 66.00)             \\
+    \textbf{$c$-UCB ($c=0.05$)}              & \textbf{28.54}           & \textbf{[26.08, 31.00]}   & \textbf{(21.33, 28.38, 34.91)}    \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[!htbp]
+  \caption{OBD aggregate impressions, clicks, and empirical CTR by recommendation position (campaign \texttt{all}, declared \texttt{random} policy, $1{,}374{,}327$ total rows). All experiments retain raw position~2 from the exploratory selection notebook.}
+  \label{tab:pos}
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{10pt}
+  \begin{tabular}{@{}rrrr@{}}
+    \toprule
+    Position              & Impressions      & Clicks         & Aggregate CTR (\%) \\
+    \midrule
+    1                     & 458,005          & 1,622          & 0.3541             \\
+    \textbf{2 (selected)} & \textbf{458,158} & \textbf{1,590} & \textbf{0.3470}    \\
+    3                     & 458,164          & 1,556          & 0.3396             \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\end{document}

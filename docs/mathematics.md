@@ -1,55 +1,69 @@
-# Compact probability notes
+# Compact Probability and Algorithm Notes
 
-These notes support the implementation and preliminary talk. They are not a final report.
+Supporting mathematical reference for the ESTR2018 Multi-Armed Bandit project (aligned with [report/report_body.tex](../report/report_body.tex) and `src/mab_project/`).
 
-## Two probability layers
+## 1. Three Uncertainty Layers
 
-Historical counts estimate CTR: $\widehat p_i=s_i/n_i$, with an approximate plug-in standard error $\sqrt{\widehat p_i(1-\widehat p_i)/n_i}$. Wilson 95% intervals are marginal repeated-sampling intervals under an i.i.d. Bernoulli observation model. Their coverage is not a Bayesian probability for a fixed true CTR, not simultaneous over all items, and not corrected for selecting items using the same data. Real user/time dependence can further weaken that model.
+1. **Historical CTR estimation:** Raw OBD data (`random/all/all.csv`, downloaded from https://huggingface.co/datasets/zozonext/open-bandit/blob/main/random/all/all.csv) yield empirical CTRs $\widehat{p}_i = s_i/n_i$ with plug-in standard error $\sqrt{\widehat{p}_i(1-\widehat{p}_i)/n_i}$. Marginal 95% Wilson intervals assume i.i.d. binary clicks per arm; they are not Bayesian posteriors, not simultaneous over all items, and not adjusted for exploratory arm selection or temporal/user dependence.
+2. **Stationary Bernoulli reward process:** Conditioning on the fixed fitted vector $\widehat{\boldsymbol{p}} = (\widehat{p}_1,\dots,\widehat{p}_K)$, each arm $i$ has an i.i.d. reward stack $X_{i,1}, X_{i,2}, \dots \sim \mathrm{Bernoulli}(\widehat{p}_i)$, giving $\mathbb{E}[Y_t \mid \mathcal{H}_{t-1}, A_t] = \widehat{p}_{A_t}$ and $\mathbb{E}[Y_t] = \sum_i \widehat{p}_i \Pr(A_t = i)$. Generating fresh Bernoulli draws equals independent sampling *with replacement* from historical binary outcomes, supporting arbitrary horizons ($T = 100{,}000$ or $1{,}000{,}000$) without horizon exhaustion. This is a stationary data-calibrated simulation, not offline historical replay.
+3. **Monte Carlo evaluation uncertainty:** Across $M$ independent simulation runs with outcomes $Z_1,\dots,Z_M$, we report pointwise approximate 95% Student-$t$ intervals $\bar{Z} \pm t_{M-1,0.975} s/\sqrt{M}$ alongside SD, median, and $q_{95}$ to expose heavy lock-in tails.
 
-The simulation then **fixes** this fitted vector and generates fresh independent rewards $Y_t\mid H_{t-1},A_t=i\sim\operatorname{Bernoulli}(\widehat p_i)$. Conditional on the fitted environment, $E[Y_t\mid H_{t-1},A_t]=\widehat p_{A_t}$ and $E[Y_t]=\sum_i\widehat p_iP(A_t=i)$. Simulated standard errors across runs do not include historical estimation uncertainty.
+## 2. Cumulative Pseudo-Regret
 
-Resampling a historical binary arm independently with replacement gives exactly Bernoulli($\widehat p_i$), so the simulation has no horizon restriction from the historical sample size. It is not historical replay or online deployment.
+With $\widehat{p}^* = \max_i \widehat{p}_i$, gaps $\Delta_i = \widehat{p}^* - \widehat{p}_i$, and pull counts $N_i(T) = \sum_{t=1}^T \mathbf{1}\{A_t = i\}$,
 
-## Pseudo-regret
+$$R_T = \sum_{t=1}^T (\widehat{p}^* - \widehat{p}_{A_t}) = \sum_{i=1}^K \Delta_i N_i(T), \qquad \mathbb{E}[R_T] = \sum_{i=1}^K \Delta_i \mathbb{E}[N_i(T)].$$
 
-With $\widehat p^*=\max_i\widehat p_i$ and $\Delta_i=\widehat p^*-\widehat p_i$,
+Pseudo-regret is nonnegative and depends only on the random action sequence, distinct from realized loss $L_T = T\widehat{p}^* - \sum_{t=1}^T Y_t = R_T - \sum_{t=1}^T (Y_t - \widehat{p}_{A_t})$, which adds reward noise and can be negative although $\mathbb{E}[L_T] = \mathbb{E}[R_T]$. Every simulation batch verifies both sides of the count-regret identity within $10^{-7}$.
 
-$$R_T=\sum_{t=1}^T(\widehat p^*-\widehat p_{A_t})=\sum_i\Delta_iN_i(T),\qquad E[R_T]=\sum_i\Delta_iE[N_i(T)].$$
+## 3. Reference and $\epsilon$-Greedy Policies
 
-This random variable depends on choices rather than realized reward noise. Realization-based loss $T\widehat p^*-\sum_tY_t$ can be negative; its expectation equals expected pseudo-regret by total expectation. The simulator independently checks both time-based and count-based pseudo-regret.
+All policies initialize by pulling each arm once in randomized order ($t=1,\dots,K$) and break empirical ties uniformly thereafter.
 
-Uniform selection has $E[R_T]=T\sum_i\Delta_i/K$, including balanced initial coverage. Fixed epsilon exploration alone contributes $\epsilon\sum_i\Delta_i/K$ in each post-initialization round, so any positive inferior gap and fixed epsilon > 0 imply a linear expected-regret lower bound. For a unique optimal arm, once greedy decisions are correct, optimal selection tends to $1-\epsilon+\epsilon/K$. Greedy with epsilon zero can retain a mistaken early ranking. A decreasing schedule $\epsilon_t=\min(1,cK/t)$ can reduce continued exploration costs, but arbitrary c is not a logarithmic-regret guarantee.
+- **Uniform Random:** $\mathbb{E}[R_T] = T \sum_{i=1}^K \Delta_i / K$ (`634.90` at $T=100{,}000$ on the eight OBD arms).
+- **Fixed $\epsilon$-greedy:** Explores uniformly over all $K$ arms with probability $\epsilon$ and otherwise plays $\arg\max_i \widehat{\mu}_i$. Ongoing random exploration imposes a linear lower bound of $(\epsilon/K)\sum_i \Delta_i$ per post-init round (`63.49` clicks at $T=100\text{k}$, `634.9` at $T=1\text{M}$ for $\epsilon=0.10$) and caps optimal-arm selection at $1 - \epsilon + \epsilon/K$ (`0.9125` for $K=8$, `0.95` for $K=2$). Pure greedy ($\epsilon=0$) uses click feedback but suffers extreme lock-in dispersion.
+- **Decreasing $\epsilon$-greedy:** Uses the round-dependent schedule inspired by Auer et al. (2002):
 
-The saved `exploration_pulls` and `exploration_regret` diagnostics specifically count the explicit random branch of epsilon-greedy after initialization. Their zero values for UCB1 or Thompson Sampling do not mean those policies never explore; they have different exploration mechanisms.
+$$\epsilon_t = \min\!\left(1,\; \frac{c_{\mathrm{d}} K}{t}\right),$$
 
-## Hoeffding and adaptive confidence exploration
+where $t$ is the current round, $K$ is the number of arms, and $c_{\mathrm{d}} > 0$ is a decay constant (subscript $\mathrm{d}$ distinguishes it from $c$-UCB's $c$). For $t \le c_{\mathrm{d}} K$, $\epsilon_t = 1$ (pure uniform warm-up averaging $\approx c_{\mathrm{d}}$ pulls per arm); for $t > c_{\mathrm{d}} K$, $\epsilon_t = c_{\mathrm{d}}K/t$ decays harmonically so expected total random pulls grow logarithmically as $\sum_{t=1}^T \epsilon_t \approx c_{\mathrm{d}}K\bigl(1 + \ln\frac{T}{c_{\mathrm{d}}K}\bigr)$. Theoretical logarithmic regret requires $c_{\mathrm{d}} \propto 1/\Delta_{\min}^2$, so an arbitrary small $c_{\mathrm{d}}$ risks premature lock-in.
 
-For the first n independent bounded reward-stack observations from an arm,
+## 4. Hoeffding's Inequality, Canonical UCB1, and Parameterized $c$-UCB
 
-$$P(|\bar X_{i,n}-\widehat p_i|\geq r)\leq 2e^{-2nr^2},\qquad r(n,\delta)=\sqrt{\ln(2/\delta)/(2n)}.$$
+For $n$ fixed-size i.i.d. rewards in $[0,1]$, Hoeffding's inequality gives
 
-One-sided failure $e^{-2nr^2}=t^{-4}$ gives $r=\sqrt{2\ln(t)/n}$, the canonical UCB1 bonus. The policy uses n equal to the count **before** time t. A count chosen adaptively is random: conditioning on that count does not preserve a fixed-n concentration law automatically. Instead, union over possible reward-stack counts. At fixed t, unioning two-sided errors over K arms and n <= t gives at most $2Kt^{-3}$; a further union over time is summable. This is not automatically a 95% simultaneous confidence statement.
+$$\Pr(|\widehat{\mu}_{i,n} - \widehat{p}_i| \ge \eta) \le 2 e^{-2n\eta^2}, \qquad r(n,\delta) = \sqrt{\frac{\ln(2/\delta)}{2n}}.$$
 
-For comparison, $r_{all}(n,\delta)=\sqrt{\ln(\pi^2Kn^2/(3\delta))/(2n)}$ covers all arms and all n with failure at most delta, by summing $6\delta/(\pi^2Kn^2)$. This explanatory radius is not substituted for canonical UCB1 in the code.
+Setting the one-sided tail $e^{-2nr^2} = t^{-4}$ yields **canonical UCB1** (Auer et al., 2002):
 
-For stationary independent rewards in [0,1], Auer et al. (2002), Theorem 1, gives
+$$A_t \in \arg\max_i \left\{ \widehat{\mu}_{i, N_i(t-1)} + \sqrt{\frac{2\ln t}{N_i(t-1)}} \right\}.$$
 
-$$E[R_T]\leq8\sum_{\Delta_i>0}\frac{\ln T}{\Delta_i}+(1+\pi^2/3)\sum_i\Delta_i.$$
+Because $N_i(t-1)$ is adaptive, unioning over i.i.d. stack sizes $n \le t$ and $K$ arms bounds two-sided round-$t$ failure by $2Kt^{-3}$ (summable in $t$). Theorem 1 of Auer et al. (2002) proves $\mathbb{E}[R_T] \le 8 \sum_{\Delta_i > 0} (\ln T)/\Delta_i + (1 + \pi^2/3)\sum_i \Delta_i$.
 
-This is a fixed-positive-gap logarithmic upper bound, not a finite-horizon ranking prediction. At the OBD CTR scale, distribution-free bonuses can dwarf differences in means. A sufficient two-arm fixed-sample discrimination scaling is $n\geq(2/\Delta^2)\ln(4/\delta)$ per arm. It explains difficulty qualitatively and is not a tight estimate of actual bandit stopping time. Changing the competitor in E3 also changes variance, so the experiment is not a pure gap intervention.
+**Scale mismatch and parameterized $c$-UCB (E5):** Hoeffding uses the worst-case $[0,1]$ variance proxy $\sigma_{\max}^2 = 1/4$, ignoring actual Bernoulli variance $\widehat{p}_i(1-\widehat{p}_i) \in [0.00081, 0.01013]$ (which is 25–308 times smaller). Scaling the confidence bonus by $c > 0$ (Sutton & Barto, 2018) gives **$c$-UCB**:
 
-## Beta-Bernoulli inference
+$$A_t \in \arg\max_i \left\{ \widehat{\mu}_{i, N_i(t-1)} + c\sqrt{\frac{\ln t}{N_i(t-1)}} \right\}.$$
 
-For independent priors $p_i\sim\mathrm{Beta}(\alpha_i,\beta_i)$, multiplying by the likelihood $p_i^{s_i}(1-p_i)^{f_i}$ gives
+Setting $c = \sqrt{2}$ recovers canonical UCB1 (equivalently $\alpha = 2c^2$ in $\alpha$-UCB; Bubeck & Cesa-Bianchi, 2012). This rule is distinct from Auer et al.'s variance-adaptive *UCB1-Tuned*. Matching the standard-deviation ratio $2\sqrt{\widehat{p}_i(1-\widehat{p}_i)} \in [0.057, 0.201]$ places the natural low-CTR scale near $c \approx 0.05$–$0.20$; smaller $c$ forfeits worst-case $[0,1]$ guarantees and risks bimodal lock-in ($c \le 0.03$).
 
-$$p_i\mid H_t\sim\mathrm{Beta}(\alpha_i+s_i,\beta_i+f_i).$$
+## 5. Beta–Bernoulli Thompson Sampling
 
-Thompson Sampling samples one plausible **mean probability** from each posterior, selects the largest, and updates only the chosen arm. It does not sample a posterior expectation or the next binary reward. Beta(1,1) is uniform on [0,1], a diffuse prior relative to rare clicks. These posteriors are algorithmic beliefs, not historical CTR Wilson intervals. Adaptive choices add no parameter-dependent likelihood factor when the selection policy is known given the history. Fixed-environment Monte Carlo evaluation is not Bayesian regret averaged over a prior on worlds.
+Independent conjugate priors $p_i \sim \mathrm{Beta}(\alpha_i, \beta_i)$ updated by observed clicks $s_i$ and non-clicks $f_i$ yield independent posteriors
 
-## Monte Carlo and nested bootstrap
+$$p_i \mid \mathcal{H}_t \sim \mathrm{Beta}(\alpha_i + s_i,\; \beta_i + f_i).$$
 
-For M independent run outcomes Z, use $\bar Z\pm t_{M-1,.975}s/\sqrt M$. These are pointwise approximate mean-performance intervals. They are not simultaneous bands and can have imperfect coverage under skewness. Quantiles and failure tails are retained. Window-averaged optimal selection averages the indicator over a disjoint time window within each run, then across runs. Cumulative optimal selection averages through t; the final window is the last 10%.
+Starting from uniform $\mathrm{Beta}(1,1)$, Thompson Sampling draws one plausible mean probability $\theta_i \sim \mathrm{Beta}(1+s_i, 1+f_i)$ per arm and plays $\arg\max_i \theta_i$ (Russo et al., 2018). As non-clicks accumulate in $\beta_i$, posterior variance automatically shrinks to the rare-click scale without manual scale tuning.
 
-E4 uses an explicit outer/inner design. The exact within-arm binary nonparametric bootstrap is $s_i^*\sim\mathrm{Binomial}(n_i,\widehat p_i)$, $p_i^*=s_i^*/n_i$. Each outer vector receives independent inner simulations for each policy. Conditional inner-run standard errors and the distribution of outer conditional means are stored separately. Outer means still include finite inner Monte Carlo error. Outer bootstrap best-frequency is not a posterior probability or a selection-adjusted confidence guarantee. This exercise conditions on the already chosen eight arms and does not redo the original selection.
+## 6. Two-Arm Gap Sensitivity (E3) and Nested Bootstrap (E4)
 
-Sources and dataset provenance: [sources.md](sources.md).
+- **E3:** On two-arm subsets $(\mathrm{arm}_1, \mathrm{arm}_2) \in \{(60, 47), (60, 37), (60, 71)\}$, $R_T = \Delta N_{\mathrm{sub}}(T)$. Widening $\Delta$ always eases identification (lowering $N_{\mathrm{sub}}$), yet raises finite-horizon regret whenever the error-cost increase $\Delta$ outweighs the reduction in $N_{\mathrm{sub}}$ (as observed for canonical UCB1 and ceiling-limited fixed $\epsilon=0.10$, whereas Thompson Sampling and scaled $c$-UCB reduce both monotonically). Competitor Bernoulli variance also varies across real items.
+- **E4:** Within-arm binary bootstrapping is exact via $s_i^{(b)} \sim \mathrm{Binomial}(n_i, \widehat{p}_i)$, $p_i^{(b)} = s_i^{(b)}/n_i$. A 20,000-draw diagnostic quantifies best-arm stability conditional on the eight chosen items, while a nested $B=20$ outer worlds $\times M=50$ inner runs design ($T=50{,}000$) evaluates outer-world conditional mean regret separately from inner Monte Carlo SE.
+
+## References
+
+- Auer, P., Cesa-Bianchi, N., & Fischer, P. (2002). *Finite-time analysis of the multiarmed bandit problem*. Machine Learning, 47:235–256.
+- Bubeck, S., & Cesa-Bianchi, N. (2012). *Regret analysis of stochastic and nonstochastic multi-armed bandit problems*. Foundations and Trends in Machine Learning, 5(1):1–122.
+- Lattimore, T., & Szepesvári, C. (2020). *Bandit Algorithms*. Cambridge University Press.
+- Russo, D., Van Roy, B., Kazerouni, A., Osband, I., & Wen, Z. (2018). *A tutorial on Thompson Sampling*. Foundations and Trends in Machine Learning, 11(1):1–96.
+- Saito, Y., Aihara, S., Matsutani, M., & Narita, Y. (2020). *Open Bandit Dataset and Pipeline*. arXiv:2008.07146.
+- Sutton, R. S., & Barto, A. G. (2018). *Reinforcement Learning: An Introduction* (2nd ed., Ch. 2). MIT Press.

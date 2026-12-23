@@ -14,10 +14,12 @@ from mab_project.simulation import simulate
 
 def run(profile='full',replay=False):
     env=json.loads((ROOT/'data/processed/environment.json').read_text())
-    assert sha256(ROOT/'data/all.csv')==env['raw_sha256']
-    assert sha256(ROOT/'data/scripts.ipynb')=='257863279ecd194c93b8f7f0320b4e5d8ae055905a22bd66289f34a14ac94612'
+    if (ROOT/'data/all.csv').exists():
+        assert sha256(ROOT/'data/all.csv')==env['raw_sha256']
+    assert env['selection_validated'] and env['arm_ids']==[71,74,16,76,53,37,47,60]
     base=ROOT/'results/data'/profile;count=0
-    for e in ['E1','E2','E3']:
+    experiments=['E1','E2','E3'] + [e for e in ['E5','E1_long'] if (base/f'{e}.json').exists()]
+    for e in experiments:
         data=json.loads((base/f'{e}.json').read_text())
         assert data['metadata']['environment']['raw_sha256']==env['raw_sha256']
         for records in data['records'].values():
@@ -30,6 +32,10 @@ def run(profile='full',replay=False):
                 np.testing.assert_allclose(r['final']['late_optimal']['mean'],np.mean(raw['late_optimal']))
                 np.testing.assert_allclose(np.sum(r['final']['allocation']['mean']),1)
                 assert np.all(np.array(raw['successes'])<=counts)
+                if 'checkpoint_snapshots' in r and str(r['horizon']) in r['checkpoint_snapshots']:
+                    end_snap=r['checkpoint_snapshots'][str(r['horizon'])]
+                    np.testing.assert_allclose(end_snap['regret']['mean'],r['final']['regret']['mean'])
+                    np.testing.assert_allclose(end_snap['allocation']['mean'],r['final']['allocation']['mean'])
                 count+=1
     nested=json.loads((base/'E4.json').read_text())
     assert np.isclose(sum(nested['bootstrap_best_arm_frequency']),1)
@@ -42,6 +48,13 @@ def run(profile='full',replay=False):
         main=json.loads((base/'E1.json').read_text())['records']['eight_obd_arms']
         for name in ['UCB1','Thompson Sampling']:
             r=main[name]
+            got=simulate(r['probabilities'],PolicySpec(**r['spec']),r['horizon'],r['runs'],r['seed'])
+            assert got=={k:v for k,v in r.items() if k!='elapsed_seconds'}
+            print('Exact replay passed:',name,flush=True)
+        if (base/'E5.json').exists():
+            e5=json.loads((base/'E5.json').read_text())['records']['eight_obd_arms']
+            name='c-UCB (c=0.05)' if 'c-UCB (c=0.05)' in e5 else next(iter(e5))
+            r=e5[name]
             got=simulate(r['probabilities'],PolicySpec(**r['spec']),r['horizon'],r['runs'],r['seed'])
             assert got=={k:v for k,v in r.items() if k!='elapsed_seconds'}
             print('Exact replay passed:',name,flush=True)

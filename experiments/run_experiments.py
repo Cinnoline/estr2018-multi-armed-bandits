@@ -1,9 +1,16 @@
-"""Run E1-E4; every profile and experiment writes its own labeled artifacts."""
+"""Run E1-E5 (and E1_long); every profile and experiment writes its own labeled artifacts."""
 import argparse
 import importlib
 from pathlib import Path
 
-MODULES = {'E1':'main_comparison', 'E2':'epsilon_sensitivity', 'E3':'gap_sensitivity', 'E4':'uncertainty_analysis'}
+MODULES = {
+    'E1': 'main_comparison',
+    'E1_long': 'long_horizon',
+    'E2': 'epsilon_sensitivity',
+    'E3': 'gap_sensitivity',
+    'E4': 'uncertainty_analysis',
+    'E5': 'ucb_sensitivity',
+}
 
 
 def run(profile='quick', experiments=None, config_path=None):
